@@ -1,12 +1,15 @@
 @extends('layouts.admin')
 @section('title', 'Trash')
 @section('content')
-<h1 class="mb-5 text-2xl font-bold">Trash operasional</h1>
+<div class="mb-7">
+    <p class="text-sm font-bold text-[#66736f]">Retensi 30 hari</p>
+    <h1 class="page-heading mt-2">Trash operasional</h1>
+</div>
 <div class="grid gap-4 md:grid-cols-2">
     @foreach ([['Kendaraan', $vehicles], ['Rute', $routes], ['Jadwal', $schedules], ['Booking', $bookings]] as [$label, $items])
-        <section class="rounded-xl bg-white p-5 shadow">
-            <h2 class="font-semibold">{{ $label }}</h2>
-            @forelse ($items as $item)<p class="mt-2">{{ $item->name ?? $item->booking_code ?? '#'.$item->id }}</p>@empty<p class="mt-2 text-slate-500">Kosong</p>@endforelse
+        <section class="surface rounded-xl">
+            <header class="surface-header"><h2 class="font-black">{{ $label }}</h2><span class="text-xs font-bold text-[#66736f]">{{ count($items) }} item</span></header>
+            @forelse ($items as $item)<p class="data-row">{{ $item->name ?? $item->booking_code ?? '#'.$item->id }}</p>@empty<p class="px-5 py-8 text-sm text-[#66736f]">Kosong</p>@endforelse
         </section>
     @endforeach
 </div>

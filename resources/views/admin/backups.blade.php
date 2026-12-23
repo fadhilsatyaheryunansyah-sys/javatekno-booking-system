@@ -1,10 +1,22 @@
 @extends('layouts.admin')
 @section('title', 'Backup')
 @section('content')
-<h1 class="mb-5 text-2xl font-bold">Backup database</h1>
-<form method="post" action="{{ route('admin.backups.create') }}">@csrf<button class="rounded bg-blue-700 px-5 py-2 text-white">Buat dan unduh backup</button></form>
-<section class="mt-6 rounded-xl bg-white p-5 shadow">
-    @foreach ($backups as $backup)<p>{{ $backup->created_at }} · {{ $backup->file_reference }} · {{ $backup->status }}</p>@endforeach
-    {{ $backups->links() }}
+<div class="mb-7">
+    <p class="text-sm font-bold text-[#66736f]">Keamanan data</p>
+    <h1 class="page-heading mt-2">Backup database</h1>
+</div>
+<form method="post" action="{{ route('admin.backups.create') }}" class="surface flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
+    @csrf
+    <div><p class="font-black">Buat salinan terbaru</p><p class="mt-1 text-sm text-[#66736f]">Backup disimpan terpisah dari folder publik.</p></div>
+    <button class="primary-button">Buat dan unduh</button>
+</form>
+<section class="surface mt-5 overflow-hidden rounded-xl">
+    @foreach ($backups as $backup)
+        <div class="data-row"><div><p class="font-bold">{{ $backup->file_reference }}</p><p class="mt-1 text-sm text-[#66736f]">{{ $backup->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</p></div><span class="rounded-full bg-[#edf7f1] px-3 py-1 text-xs font-black text-[#285c49]">{{ $backup->status }}</span></div>
+    @endforeach
+    @if ($backups->isEmpty())<div class="px-5 py-12 text-center text-sm text-[#66736f]">Belum ada riwayat backup.</div>@endif
 </section>
+<div class="mt-5">
+    {{ $backups->links() }}
+</div>
 @endsection
