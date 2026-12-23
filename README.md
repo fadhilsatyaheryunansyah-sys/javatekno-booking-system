@@ -1,0 +1,84 @@
+# Javatekno Booking System
+
+Sistem pemesanan transportasi Travel dan Bus Reguler untuk satu operator,
+dibangun dengan Laravel, PostgreSQL, dan Blade/Tailwind.
+
+Dokumen baseline:
+
+- BRD: ruang lingkup bisnis dan aturan bisnis.
+- SAD: arsitektur, modul, data, keamanan, queue, dan scheduler.
+- SRS: kebutuhan fungsional, status, use case, dan kriteria penerimaan.
+
+## Stack utama
+
+- PHP 8.4 dan Laravel 13
+- PostgreSQL
+- Blade, Tailwind CSS, dan JavaScript
+- Laravel Queue dan Scheduler
+- Google Maps, WhatsApp Business, dan payment gateway sebagai integrasi eksternal
+
+## Development
+
+Persyaratan: PHP 8.3+, Composer, Node.js/npm, PostgreSQL, dan Git.
+
+```powershell
+composer install
+npm install
+Copy-Item .env.example .env
+php artisan key:generate
+php artisan migrate
+npm run dev
+php artisan serve
+```
+
+Untuk penggunaan produksi, seluruh secret dan kredensial provider harus disimpan
+di environment dan tidak pernah ditulis ke source control.
+
+## Alur booking inti
+
+1. Guest memilih layanan, tanggal, rute/pickup, dan tujuan.
+2. Sistem menampilkan jadwal dan kendaraan yang eligible.
+3. Draft booking disimpan tanpa mengunci kursi.
+4. Saat melanjutkan ke pembayaran, backend memvalidasi ulang kursi dalam transaksi.
+5. Kursi ditahan satu jam bila masih tersedia.
+6. Nomor WhatsApp diverifikasi melalui OTP.
+7. Pembayaran penuh atau DP dikonfirmasi melalui gateway atau tunai.
+8. Booking dikonfirmasi dan tiket QR dikirim melalui WhatsApp.
+9. Super Admin melakukan check-in melalui scanner QR sebelum/dewasa keberangkatan.
+
+## Status penting
+
+Booking dipisahkan dari payment, seat, ticket, dan trip:
+
+- Booking: `draft`, `pending_payment`, `confirmed`, `expired`, `cancelled`, `completed`
+- Payment: `unpaid`, `pending`, `partially_paid`, `paid`, `overdue`, `failed`,
+  `refunding`, `refunded`, `refund_failed`
+- Seat: `available`, `held`, `booked`
+- Trip: `scheduled`, `boarding`, `departed`, `delayed`, `completed`, `cancelled`
+
+## Modul utama
+
+- Customer Website
+- Admin & Authentication
+- Fleet Management
+- Route & Service Area
+- Schedule Management
+- Tariff Management
+- Booking Management
+- Payment Management
+- Ticket & Check-in
+- Trip Management
+- Notification
+- Dashboard & Reports
+- Audit & Backup
+
+## Quality
+
+```powershell
+php artisan test
+vendor\bin\pint --test
+npm run build
+```
+
+Pengujian wajib mencakup tarif, DP, expiry, seat hold, concurrency, webhook
+duplikat, otorisasi, check-in, dan pemulihan backup.
