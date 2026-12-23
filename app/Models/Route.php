@@ -35,4 +35,9 @@ class Route extends Model
     {
         return $this->hasMany(Schedule::class);
     }
+
+    public function tariffs(): HasMany
+    {
+        return $this->hasMany(Tariff::class);
+    }
 }

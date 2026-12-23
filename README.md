@@ -72,6 +72,18 @@ Booking dipisahkan dari payment, seat, ticket, dan trip:
 - Dashboard & Reports
 - Audit & Backup
 
+## Status implementasi
+
+- Fondasi Laravel dan PostgreSQL: selesai.
+- Autentikasi Super Admin dan master data: selesai.
+- Pencarian jadwal Travel/Bus: tersedia sebagai alur MVP.
+- Guest booking, seat hold satu jam, OTP demo, dan pembayaran: tersedia sebagai alur MVP.
+- Ticket QR: dibuat setelah pembayaran gateway berhasil dikonfirmasi.
+- Ketersediaan detail:
+  - payment gateway produksi dan WhatsApp provider tetap menunggu keputusan TBD.
+  - seat hold dan booking expiry memiliki test transaksi.
+  - scheduler `app:expire-bookings` harus dijalankan melalui cron/scheduler produksi.
+
 ## Quality
 
 ```powershell

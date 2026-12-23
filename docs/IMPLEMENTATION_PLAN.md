@@ -12,6 +12,20 @@
 8. Dashboard, reports, audit, trash, and backup
 9. Concurrency, security, recovery, and UAT
 
+## Progress
+
+- [x] Laravel and PostgreSQL foundation
+- [x] Super Admin authentication scaffolding
+- [x] Fleet, route, tariff, seat layout, and schedule data
+- [x] Public schedule search
+- [x] Guest booking draft and seat hold
+- [x] OTP development flow
+- [ ] Production WhatsApp provider
+- [ ] Production payment gateway
+- [ ] Ticket WhatsApp delivery
+- [ ] QR check-in
+- [ ] Trip, refund, reporting, audit, Trash, and backup
+
 ## Open decisions
 
 The following values remain TBD and must not be hard-coded as final:
