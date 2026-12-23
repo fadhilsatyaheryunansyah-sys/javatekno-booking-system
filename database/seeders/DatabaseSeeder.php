@@ -15,11 +15,18 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $email = env('SUPER_ADMIN_EMAIL', 'admin@javatekno.local');
+        $password = env('SUPER_ADMIN_PASSWORD', 'ChangeMe-123!');
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        User::updateOrCreate(
+            ['email' => $email],
+            [
+                'name' => 'Javatekno Super Admin',
+                'password' => bcrypt($password),
+                'is_super_admin' => true,
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ]
+        );
     }
 }

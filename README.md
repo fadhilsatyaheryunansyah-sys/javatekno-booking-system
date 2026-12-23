@@ -79,6 +79,8 @@ Booking dipisahkan dari payment, seat, ticket, dan trip:
 - Pencarian jadwal Travel/Bus: tersedia sebagai alur MVP.
 - Guest booking, seat hold satu jam, OTP demo, dan pembayaran: tersedia sebagai alur MVP.
 - Ticket QR: dibuat setelah pembayaran gateway berhasil dikonfirmasi.
+- Perjalanan, delay, pembatalan, check-in QR/kode booking, refund, laporan XLSX, audit, Trash, dan backup: tersedia.
+- Payment gateway dan WhatsApp produksi memakai konfigurasi environment/adaptor; kredensial provider tidak disimpan di repository.
 - Ketersediaan detail:
   - payment gateway produksi dan WhatsApp provider tetap menunggu keputusan TBD.
   - seat hold dan booking expiry memiliki test transaksi.

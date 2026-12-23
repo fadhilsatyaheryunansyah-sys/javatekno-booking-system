@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\Schedule;
 use App\Models\Ticket;
 use App\Models\WhatsAppOtp;
+use App\Services\Audit\AuditService;
 use App\Services\Booking\SeatHoldService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -172,5 +173,75 @@ class BookingController extends Controller
 
         return redirect()->route('booking.payment', $booking->fresh())
             ->with('status', 'Pembayaran dikonfirmasi dan tiket QR diterbitkan.');
+    }
+
+    public function confirmCash(Request $request, Booking $booking, SeatHoldService $holds, AuditService $audit)
+    {
+        $before = $booking->only(['status', 'total_amount']);
+        $validated = $request->validate([
+            'amount' => ['required', 'integer', 'min:1', 'max:'.$booking->total_amount],
+        ]);
+
+        $payment = $booking->payments()->where('method', 'cash')->latest()->firstOrFail();
+        $payment->update([
+            'amount' => $validated['amount'],
+            'status' => 'paid',
+            'confirmed_by' => $request->user()->id,
+            'confirmed_at' => now(),
+        ]);
+
+        $holds->confirm($booking);
+        Ticket::firstOrCreate(
+            ['booking_id' => $booking->id],
+            ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
+        );
+        $audit->record($request, 'confirm_cash_payment', 'booking', $booking->id, $before, $booking->fresh()->only(['status', 'total_amount']));
+
+        return back()->with('status', 'Pembayaran tunai dikonfirmasi dan tiket diterbitkan.');
+    }
+
+    public function paymentWebhook(Request $request, SeatHoldService $holds)
+    {
+        $secret = (string) config('services.payment.webhook_secret');
+        if ($secret !== '') {
+            $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $secret);
+            if (! hash_equals($expected, (string) $request->header('X-Signature'))) {
+                abort(401, 'Signature webhook tidak valid.');
+            }
+        }
+
+        $payload = $request->validate([
+            'provider_reference' => ['required', 'string'],
+            'booking_code' => ['nullable', 'string'],
+            'status' => ['required', 'in:paid,failed,pending'],
+        ]);
+
+        $payment = Payment::where('provider_reference', $payload['provider_reference'])->first();
+        if (! $payment && ! empty($payload['booking_code'])) {
+            $booking = Booking::where('booking_code', $payload['booking_code'])->first();
+            $payment = $booking?->payments()->where('method', 'gateway')->latest()->first();
+        }
+        if (! $payment) {
+            abort(404, 'Referensi pembayaran tidak ditemukan.');
+        }
+        if ($payment->status === 'paid') {
+            return response()->json(['status' => 'ok', 'idempotent' => true]);
+        }
+
+        $payment->update([
+            'status' => $payload['status'],
+            'provider_payload' => $payload,
+            'confirmed_at' => $payload['status'] === 'paid' ? now() : null,
+        ]);
+
+        if ($payload['status'] === 'paid') {
+            $holds->confirm($payment->booking);
+            Ticket::firstOrCreate(
+                ['booking_id' => $payment->booking_id],
+                ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
+            );
+        }
+
+        return response()->json(['status' => 'ok']);
     }
 }

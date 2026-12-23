@@ -1,5 +1,12 @@
 <?php
 
+use App\Http\Controllers\Admin\BackupController;
+use App\Http\Controllers\Admin\CheckInController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\RefundController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\TrashController;
+use App\Http\Controllers\Admin\TripController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\Customer\SearchController;
 use App\Http\Controllers\ProfileController;
@@ -16,15 +23,34 @@ Route::get('/payment/{booking}', [BookingController::class, 'payment'])->name('b
 Route::post('/payment/{booking}/otp/request', [BookingController::class, 'requestOtp'])->name('booking.otp.request');
 Route::post('/payment/{booking}/otp/verify', [BookingController::class, 'verifyOtp'])->name('booking.otp.verify');
 Route::post('/payment/{booking}/pay', [BookingController::class, 'pay'])->name('booking.pay');
+Route::post('/payment/{booking}/confirm-cash', [BookingController::class, 'confirmCash'])
+    ->middleware(['auth', 'super.admin'])
+    ->name('booking.confirm-cash');
+Route::post('/webhooks/payment', [BookingController::class, 'paymentWebhook'])->name('payment.webhook');
 
 Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+    return redirect()->route('admin.dashboard');
+})->middleware(['auth', 'super.admin'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+Route::middleware(['auth', 'super.admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
+    Route::post('/trips/{schedule}', [TripController::class, 'update'])->name('trips.update');
+    Route::get('/check-in', [CheckInController::class, 'index'])->name('check-in.index');
+    Route::post('/check-in', [CheckInController::class, 'verify'])->name('check-in.verify');
+    Route::get('/refunds', [RefundController::class, 'index'])->name('refunds.index');
+    Route::post('/bookings/{booking}/refunds', [RefundController::class, 'store'])->name('refunds.store');
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/export', [ReportController::class, 'export'])->name('reports.export');
+    Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
+    Route::post('/backups', [BackupController::class, 'create'])->name('backups.create');
+    Route::get('/trash', [TrashController::class, 'index'])->name('trash.index');
 });
 
 require __DIR__.'/auth.php';

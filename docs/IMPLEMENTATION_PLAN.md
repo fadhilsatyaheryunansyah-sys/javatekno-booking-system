@@ -20,11 +20,11 @@
 - [x] Public schedule search
 - [x] Guest booking draft and seat hold
 - [x] OTP development flow
-- [ ] Production WhatsApp provider
-- [ ] Production payment gateway
-- [ ] Ticket WhatsApp delivery
-- [ ] QR check-in
-- [ ] Trip, refund, reporting, audit, Trash, and backup
+- [ ] Production WhatsApp provider credentials
+- [ ] Production payment gateway credentials
+- [ ] Ticket WhatsApp delivery to selected provider
+- [x] QR check-in and manual booking-code fallback
+- [x] Trip, refund, reporting, audit, Trash, and backup
 
 ## Open decisions
 
