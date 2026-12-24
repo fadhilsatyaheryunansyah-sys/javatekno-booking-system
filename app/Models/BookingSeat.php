@@ -10,7 +10,7 @@ class BookingSeat extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['booking_id', 'schedule_id', 'seat_id', 'status'];
+    protected $fillable = ['booking_id', 'schedule_id', 'schedule_vehicle_id', 'seat_id', 'status', 'expires_at'];
 
     public function booking(): BelongsTo
     {

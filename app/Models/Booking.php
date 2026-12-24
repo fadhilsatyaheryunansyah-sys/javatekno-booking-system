@@ -17,13 +17,23 @@ class Booking extends Model
         'booking_code',
         'customer_id',
         'schedule_id',
+        'schedule_vehicle_id',
         'vehicle_id',
         'pickup_point_id',
+        'pickup_address',
+        'pickup_latitude',
+        'pickup_longitude',
+        'dropoff_address',
+        'dropoff_latitude',
+        'dropoff_longitude',
         'service_type',
         'status',
         'total_amount',
+        'dp_amount',
         'payment_expires_at',
+        'dp_due_at',
         'cancelled_at',
+        'attendance_status',
     ];
 
     protected function casts(): array
@@ -31,6 +41,7 @@ class Booking extends Model
         return [
             'total_amount' => 'integer',
             'payment_expires_at' => 'immutable_datetime',
+            'dp_due_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
         ];
     }

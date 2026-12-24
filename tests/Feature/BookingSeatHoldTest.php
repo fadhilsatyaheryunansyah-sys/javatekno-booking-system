@@ -12,6 +12,7 @@ use App\Models\Vehicle;
 use App\Models\VehicleType;
 use App\Services\Booking\SeatHoldService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -59,6 +60,13 @@ class BookingSeatHoldTest extends TestCase
             'departure_at' => now()->addDay(),
             'estimated_duration_minutes' => 180,
             'status' => 'scheduled',
+        ]);
+        DB::table('schedule_vehicles')->insert([
+            'schedule_id' => $schedule->id,
+            'vehicle_id' => $vehicle->id,
+            'allocation_status' => 'allocated',
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
         $customer = Customer::create([
             'name' => 'Test Customer',

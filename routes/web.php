@@ -23,6 +23,7 @@ Route::get('/payment/{booking}', [BookingController::class, 'payment'])->name('b
 Route::post('/payment/{booking}/otp/request', [BookingController::class, 'requestOtp'])->name('booking.otp.request');
 Route::post('/payment/{booking}/otp/verify', [BookingController::class, 'verifyOtp'])->name('booking.otp.verify');
 Route::post('/payment/{booking}/pay', [BookingController::class, 'pay'])->name('booking.pay');
+Route::post('/booking/{booking}/cancel', [BookingController::class, 'cancel'])->name('booking.cancel')->middleware('signed');
 Route::post('/payment/{booking}/confirm-cash', [BookingController::class, 'confirmCash'])
     ->middleware(['auth', 'super.admin'])
     ->name('booking.confirm-cash');

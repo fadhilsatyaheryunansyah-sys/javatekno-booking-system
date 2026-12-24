@@ -86,6 +86,15 @@ Booking dipisahkan dari payment, seat, ticket, dan trip:
   - seat hold dan booking expiry memiliki test transaksi.
   - scheduler `app:expire-bookings` harus dijalankan melalui cron/scheduler produksi.
 
+## Konfigurasi kebutuhan v1.1
+
+- DP tetap: `JAVATEKNO_DP_PERCENTAGE=30`
+- Masa hold: `JAVATEKNO_SEAT_HOLD_MINUTES=60`
+- Masa OTP: `JAVATEKNO_OTP_EXPIRY_MINUTES=5`
+- Waktu operasional: `Asia/Jakarta`
+- Seat hold berakhir paling cepat: satu jam sejak hold atau waktu keberangkatan.
+- Booking kurang dari 24 jam sebelum keberangkatan wajib dibayar penuh.
+
 ## Quality
 
 ```powershell

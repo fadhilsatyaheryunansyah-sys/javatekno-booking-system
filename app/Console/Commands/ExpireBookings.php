@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\Booking;
+use App\Models\BookingSeat;
+use App\Models\Refund;
 use App\Models\SeatHold;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -30,6 +32,39 @@ class ExpireBookings extends Command
                 'status' => 'expired',
                 'payment_expires_at' => now(),
             ]);
+
+            $overdueBookings = Booking::where('status', 'confirmed')
+                ->whereNotNull('dp_due_at')
+                ->where('dp_due_at', '<=', now())
+                ->whereHas('payments', fn ($query) => $query->where('payment_type', 'dp')->where('status', 'partially_paid'))
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($overdueBookings as $booking) {
+                SeatHold::where('booking_id', $booking->id)->delete();
+                BookingSeat::where('booking_id', $booking->id)->delete();
+
+                $booking->update([
+                    'status' => 'cancelled',
+                    'cancelled_at' => now(),
+                ]);
+
+                $dpPayment = $booking->payments()
+                    ->where('payment_type', 'dp')
+                    ->where('status', 'partially_paid')
+                    ->latest()
+                    ->first();
+
+                if ($dpPayment && $booking->dp_amount) {
+                    Refund::create([
+                        'booking_id' => $booking->id,
+                        'payment_id' => $dpPayment->id,
+                        'amount' => $booking->dp_amount,
+                        'reason' => 'DP overdue: pembatalan otomatis dan refund 100%',
+                        'status' => 'pending',
+                    ]);
+                }
+            }
         });
 
         return self::SUCCESS;

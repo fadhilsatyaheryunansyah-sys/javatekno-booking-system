@@ -43,32 +43,54 @@ class SeatHoldService
                 throw new RuntimeException('Satu atau lebih kursi tidak tersedia pada kendaraan terpilih.');
             }
 
-            $occupied = SeatHold::where('schedule_id', $booking->schedule_id)
+            $pivot = DB::table('schedule_vehicles')
+                ->where('schedule_id', $booking->schedule_id)
+                ->where('vehicle_id', $booking->vehicle_id)
+                ->first();
+            $scheduleVehicleId = $pivot?->id;
+
+            if (! $scheduleVehicleId) {
+                throw new RuntimeException('Alokasi kendaraan pada jadwal tidak ditemukan.');
+            }
+
+            $occupied = SeatHold::where('schedule_vehicle_id', $scheduleVehicleId)
                 ->whereIn('seat_id', $seatIds)
                 ->where('expires_at', '>', now())
                 ->exists();
 
-            $sold = BookingSeat::where('schedule_id', $booking->schedule_id)
+            $sold = BookingSeat::where('schedule_vehicle_id', $scheduleVehicleId)
                 ->whereIn('seat_id', $seatIds)
-                ->where('status', 'booked')
+                ->whereIn('status', ['held', 'booked'])
                 ->exists();
 
             if ($occupied || $sold) {
                 throw new RuntimeException('Kursi pilihan sudah tidak tersedia. Silakan pilih kursi lain.');
             }
 
-            $expiresAt = CarbonImmutable::now()->addHour();
+            $holdLimit = CarbonImmutable::now()->addHour();
+            $departure = $booking->schedule->departure_at;
+            $expiresAt = $holdLimit->lt($departure) ? $holdLimit : CarbonImmutable::instance($departure);
             foreach ($seatIds as $seatId) {
                 SeatHold::create([
                     'booking_id' => $booking->id,
                     'schedule_id' => $booking->schedule_id,
+                    'schedule_vehicle_id' => $scheduleVehicleId,
                     'seat_id' => $seatId,
+                    'expires_at' => $expiresAt,
+                ]);
+                BookingSeat::create([
+                    'booking_id' => $booking->id,
+                    'schedule_id' => $booking->schedule_id,
+                    'schedule_vehicle_id' => $scheduleVehicleId,
+                    'seat_id' => $seatId,
+                    'status' => 'held',
                     'expires_at' => $expiresAt,
                 ]);
             }
 
             $booking->update([
                 'booking_code' => $this->generateBookingCode(),
+                'schedule_vehicle_id' => $scheduleVehicleId,
                 'status' => 'pending_payment',
                 'payment_expires_at' => $expiresAt,
             ]);
@@ -95,12 +117,12 @@ class SeatHoldService
             }
 
             foreach ($holds as $hold) {
-                BookingSeat::create([
-                    'booking_id' => $booking->id,
-                    'schedule_id' => $booking->schedule_id,
-                    'seat_id' => $hold->seat_id,
-                    'status' => 'booked',
-                ]);
+                BookingSeat::where('booking_id', $booking->id)
+                    ->where('seat_id', $hold->seat_id)
+                    ->update([
+                        'status' => 'booked',
+                        'expires_at' => null,
+                    ]);
             }
 
             SeatHold::where('booking_id', $booking->id)->delete();

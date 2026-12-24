@@ -10,7 +10,7 @@ class SeatHold extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['booking_id', 'schedule_id', 'seat_id', 'expires_at'];
+    protected $fillable = ['booking_id', 'schedule_id', 'schedule_vehicle_id', 'seat_id', 'expires_at'];
 
     protected function casts(): array
     {

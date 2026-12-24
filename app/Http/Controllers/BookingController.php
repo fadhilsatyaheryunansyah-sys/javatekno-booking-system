@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\BookingSeat;
 use App\Models\Customer;
 use App\Models\Payment;
+use App\Models\Refund;
 use App\Models\Schedule;
 use App\Models\Ticket;
 use App\Models\WhatsAppOtp;
@@ -18,6 +20,48 @@ use RuntimeException;
 
 class BookingController extends Controller
 {
+    public function cancel(Request $request, Booking $booking, AuditService $audit)
+    {
+        abort_unless($request->hasValidSignature(), 403);
+
+        if ($booking->schedule->departure_at->subHours(2)->lte(now())) {
+            return back()->withErrors(['cancel' => 'Pembatalan hanya dapat diajukan minimal dua jam sebelum keberangkatan.']);
+        }
+        if ($booking->status === 'cancelled') {
+            return back()->with('status', 'Booking sudah dibatalkan.');
+        }
+
+        $before = $booking->only(['status', 'cancelled_at']);
+        $booking->update([
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
+        ]);
+
+        BookingSeat::where('booking_id', $booking->id)->delete();
+
+        $penalty = (int) round($booking->total_amount * 0.30);
+        $confirmedPayments = $booking->payments()
+            ->whereIn('status', ['paid', 'partially_paid'])
+            ->sum('amount');
+        $refundAmount = max(0, $confirmedPayments - $penalty);
+
+        if ($refundAmount > 0) {
+            Refund::create([
+                'booking_id' => $booking->id,
+                'payment_id' => $booking->payments()->latest()->value('id'),
+                'amount' => $refundAmount,
+                'reason' => 'Pembatalan pelanggan: potongan DP 30% dari total',
+                'status' => 'pending',
+            ]);
+        }
+
+        $audit->record($request, 'cancel_by_customer', 'booking', $booking->id, $before, $booking->fresh()->only(['status', 'cancelled_at']));
+
+        return redirect()->route('search')->with('status', $refundAmount > 0
+            ? 'Booking dibatalkan. Refund akan diproses.'
+            : 'Booking dibatalkan tanpa refund sesuai kebijakan pembayaran.');
+    }
+
     public function create(Schedule $schedule, int $vehicle): View
     {
         $schedule->load(['route.pickupPoints', 'vehicles.vehicleType', 'vehicles.seatLayoutTemplate.seats']);
@@ -67,14 +111,7 @@ class BookingController extends Controller
             'status' => 'draft',
             'total_amount' => $tariff->price_per_seat * count($validated['seat_ids']),
         ]);
-
-        try {
-            $booking = $holds->hold($booking, $validated['seat_ids']);
-        } catch (RuntimeException $exception) {
-            $booking->delete();
-
-            return back()->withInput()->withErrors(['seat_ids' => $exception->getMessage()]);
-        }
+        session(['booking_seat_ids' => $validated['seat_ids']]);
 
         return redirect()->route('booking.payment', $booking);
     }
@@ -106,7 +143,7 @@ class BookingController extends Controller
             ->with('status', 'Kode OTP dibuat untuk lingkungan development.');
     }
 
-    public function verifyOtp(Request $request, Booking $booking)
+    public function verifyOtp(Request $request, Booking $booking, SeatHoldService $holds)
     {
         $validated = $request->validate(['otp' => ['required', 'digits:6']]);
 
@@ -125,6 +162,17 @@ class BookingController extends Controller
 
         $otp->update(['consumed_at' => now()]);
         $booking->customer->update(['whatsapp_verified_at' => now()]);
+        $seatIds = session('booking_seat_ids', []);
+        if ($booking->status === 'draft') {
+            if ($seatIds === []) {
+                return back()->withErrors(['otp' => 'Pilihan kursi tidak ditemukan. Ulangi pemesanan.']);
+            }
+            try {
+                $booking = $holds->hold($booking, $seatIds);
+            } catch (RuntimeException $exception) {
+                return back()->withErrors(['otp' => $exception->getMessage()]);
+            }
+        }
 
         return back()->with('status', 'Nomor WhatsApp berhasil diverifikasi.');
     }
@@ -141,12 +189,17 @@ class BookingController extends Controller
             return back()->withErrors(['otp' => 'Verifikasi WhatsApp sebelum melanjutkan pembayaran.']);
         }
 
+        $departureIn24Hours = $booking->schedule->departure_at->lte(now()->addHours(24));
+        if ($departureIn24Hours && $validated['payment_type'] === 'dp') {
+            return back()->withErrors(['payment_type' => 'Booking kurang dari 24 jam sebelum keberangkatan wajib dibayar penuh.']);
+        }
+
         $amount = $validated['payment_type'] === 'dp'
-            ? (int) round($booking->total_amount * (float) config('javatekno.dp_percentage', 0))
+            ? (int) round($booking->total_amount * (float) config('javatekno.dp_percentage', 0.30))
             : $booking->total_amount;
 
         if ($amount <= 0) {
-            abort(422, 'Persentase DP belum dikonfigurasi.');
+            abort(422, 'Nominal pembayaran tidak valid.');
         }
 
         $payment = Payment::create([
@@ -160,11 +213,19 @@ class BookingController extends Controller
             'status' => $validated['method'] === 'cash' ? 'pending' : 'pending',
         ]);
 
+        if ($validated['payment_type'] === 'dp') {
+            $booking->update([
+                'dp_amount' => $amount,
+                'dp_due_at' => $booking->schedule->departure_at->copy()->subHours(24),
+            ]);
+        }
+
         if ($validated['method'] === 'cash') {
             return back()->with('status', 'Instruksi tunai dibuat. Menunggu konfirmasi Super Admin.');
         }
 
-        $payment->update(['status' => 'paid', 'confirmed_at' => now()]);
+        $paymentStatus = $validated['payment_type'] === 'dp' ? 'partially_paid' : 'paid';
+        $payment->update(['status' => $paymentStatus, 'confirmed_at' => now()]);
         $holds->confirm($booking);
         Ticket::firstOrCreate(
             ['booking_id' => $booking->id],
@@ -185,7 +246,7 @@ class BookingController extends Controller
         $payment = $booking->payments()->where('method', 'cash')->latest()->firstOrFail();
         $payment->update([
             'amount' => $validated['amount'],
-            'status' => 'paid',
+            'status' => $payment->payment_type === 'dp' ? 'partially_paid' : 'paid',
             'confirmed_by' => $request->user()->id,
             'confirmed_at' => now(),
         ]);
@@ -229,7 +290,9 @@ class BookingController extends Controller
         }
 
         $payment->update([
-            'status' => $payload['status'],
+            'status' => $payload['status'] === 'paid'
+                ? ($payment->payment_type === 'dp' ? 'partially_paid' : 'paid')
+                : $payload['status'],
             'provider_payload' => $payload,
             'confirmed_at' => $payload['status'] === 'paid' ? now() : null,
         ]);
