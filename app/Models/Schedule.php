@@ -40,4 +40,9 @@ class Schedule extends Model
             ->withPivot('allocation_status')
             ->withTimestamps();
     }
+
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(Booking::class);
+    }
 }

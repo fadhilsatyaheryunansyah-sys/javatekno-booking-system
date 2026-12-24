@@ -5,8 +5,12 @@ use App\Http\Controllers\Admin\CheckInController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RefundController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\RouteController;
+use App\Http\Controllers\Admin\ScheduleController;
+use App\Http\Controllers\Admin\TariffController;
 use App\Http\Controllers\Admin\TrashController;
 use App\Http\Controllers\Admin\TripController;
+use App\Http\Controllers\Admin\VehicleController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\Customer\SearchController;
 use App\Http\Controllers\ProfileController;
@@ -41,6 +45,10 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', 'super.admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::resource('vehicles', VehicleController::class)->except(['show']);
+    Route::resource('routes', RouteController::class)->except(['show']);
+    Route::resource('tariffs', TariffController::class)->except(['show']);
+    Route::resource('schedules', ScheduleController::class)->except(['show']);
     Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
     Route::post('/trips/{schedule}', [TripController::class, 'update'])->name('trips.update');
     Route::get('/check-in', [CheckInController::class, 'index'])->name('check-in.index');

@@ -36,4 +36,11 @@ class Vehicle extends Model
     {
         return $this->belongsToMany(Facility::class, 'vehicle_facilities');
     }
+
+    public function schedules(): BelongsToMany
+    {
+        return $this->belongsToMany(Schedule::class, 'schedule_vehicles')
+            ->withPivot('allocation_status')
+            ->withTimestamps();
+    }
 }

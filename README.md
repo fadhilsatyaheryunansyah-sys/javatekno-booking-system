@@ -76,6 +76,7 @@ Booking dipisahkan dari payment, seat, ticket, dan trip:
 
 - Fondasi Laravel dan PostgreSQL: selesai.
 - Autentikasi Super Admin dan master data: selesai.
+- CRUD kendaraan, rute, tarif, dan jadwal Super Admin: tersedia.
 - Pencarian jadwal Travel/Bus: tersedia sebagai alur MVP.
 - Guest booking, seat hold satu jam, OTP demo, dan pembayaran: tersedia sebagai alur MVP.
 - Ticket QR: dibuat setelah pembayaran gateway berhasil dikonfirmasi.
