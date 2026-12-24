@@ -14,6 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['super.admin' => EnsureSuperAdmin::class]);
+        // Webhook diamankan dengan tanda tangan HMAC, bukan token CSRF.
+        $middleware->preventRequestForgery(except: ['webhooks/payment']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

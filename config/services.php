@@ -28,22 +28,22 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'payment' => [
+        'provider' => env('PAYMENT_GATEWAY', 'development'),
+        'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET'),
+    ],
+
+    'whatsapp' => [
+        'provider' => env('WHATSAPP_PROVIDER', 'development'),
+        'api_url' => env('WHATSAPP_API_URL'),
+        'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
-        ],
-
-        'payment' => [
-            'provider' => env('PAYMENT_GATEWAY', 'development'),
-            'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET'),
-        ],
-
-        'whatsapp' => [
-            'provider' => env('WHATSAPP_PROVIDER', 'development'),
-            'api_url' => env('WHATSAPP_API_URL'),
-            'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
-            'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
         ],
     ],
 

@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingSeat;
 use App\Models\Customer;
 use App\Models\Payment;
+use App\Models\PaymentEvent;
 use App\Models\Refund;
 use App\Models\Schedule;
 use App\Models\Ticket;
@@ -13,6 +14,7 @@ use App\Models\WhatsAppOtp;
 use App\Services\Audit\AuditService;
 use App\Services\Booking\SeatHoldService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -112,6 +114,7 @@ class BookingController extends Controller
             'total_amount' => $tariff->price_per_seat * count($validated['seat_ids']),
         ]);
         session(['booking_seat_ids' => $validated['seat_ids']]);
+        session()->push('owned_bookings', $booking->id);
 
         return redirect()->route('booking.payment', $booking);
     }
@@ -127,6 +130,10 @@ class BookingController extends Controller
     {
         $request->validate(['whatsapp_number' => ['required', 'string']]);
         abort_unless($request->string('whatsapp_number')->toString() === $booking->customer->whatsapp_number, 422);
+
+        if (! $this->demoMode()) {
+            return back()->withErrors(['otp' => 'Pengiriman OTP WhatsApp belum dikonfigurasi.']);
+        }
 
         $code = (string) random_int(100000, 999999);
         WhatsAppOtp::where('whatsapp_number', $booking->customer->whatsapp_number)
@@ -224,6 +231,11 @@ class BookingController extends Controller
             return back()->with('status', 'Instruksi tunai dibuat. Menunggu konfirmasi Super Admin.');
         }
 
+        // Gateway hanya boleh dikonfirmasi oleh webhook bertanda tangan.
+        if (! $this->demoMode()) {
+            return back()->with('status', 'Pembayaran dibuat. Menunggu konfirmasi dari payment gateway.');
+        }
+
         $paymentStatus = $validated['payment_type'] === 'dp' ? 'partially_paid' : 'paid';
         $payment->update(['status' => $paymentStatus, 'confirmed_at' => now()]);
         $holds->confirm($booking);
@@ -264,47 +276,109 @@ class BookingController extends Controller
     public function paymentWebhook(Request $request, SeatHoldService $holds)
     {
         $secret = (string) config('services.payment.webhook_secret');
-        if ($secret !== '') {
-            $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $secret);
-            if (! hash_equals($expected, (string) $request->header('X-Signature'))) {
-                abort(401, 'Signature webhook tidak valid.');
-            }
+        abort_if($secret === '', 503, 'Webhook pembayaran belum dikonfigurasi.');
+
+        $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $secret);
+        if (! hash_equals($expected, (string) $request->header('X-Signature'))) {
+            abort(401, 'Signature webhook tidak valid.');
         }
 
         $payload = $request->validate([
+            'event_id' => ['required', 'string', 'max:255'],
             'provider_reference' => ['required', 'string'],
             'booking_code' => ['nullable', 'string'],
             'status' => ['required', 'in:paid,failed,pending'],
+            'amount' => ['required', 'integer', 'min:1'],
+            'currency' => ['required', 'string', 'size:3'],
         ]);
 
-        $payment = Payment::where('provider_reference', $payload['provider_reference'])->first();
-        if (! $payment && ! empty($payload['booking_code'])) {
-            $booking = Booking::where('booking_code', $payload['booking_code'])->first();
-            $payment = $booking?->payments()->where('method', 'gateway')->latest()->first();
-        }
-        if (! $payment) {
-            abort(404, 'Referensi pembayaran tidak ditemukan.');
-        }
-        if ($payment->status === 'paid') {
-            return response()->json(['status' => 'ok', 'idempotent' => true]);
+        if (strtoupper($payload['currency']) !== 'IDR') {
+            abort(422, 'Mata uang pembayaran tidak didukung.');
         }
 
-        $payment->update([
-            'status' => $payload['status'] === 'paid'
+        return DB::transaction(function () use ($payload, $holds) {
+            $payment = Payment::where('provider_reference', $payload['provider_reference'])->lockForUpdate()->first();
+            if (! $payment && ! empty($payload['booking_code'])) {
+                $booking = Booking::where('booking_code', $payload['booking_code'])->lockForUpdate()->first();
+                $payment = $booking?->payments()->where('method', 'gateway')->latest()->lockForUpdate()->first();
+            }
+            if (! $payment) {
+                abort(404, 'Referensi pembayaran tidak ditemukan.');
+            }
+            if ((int) $payload['amount'] !== (int) $payment->amount) {
+                abort(422, 'Nominal pembayaran tidak sesuai.');
+            }
+
+            $existingEvent = PaymentEvent::where('provider_event_id', $payload['event_id'])->lockForUpdate()->first();
+            if ($existingEvent) {
+                return response()->json(['status' => 'ok', 'idempotent' => true]);
+            }
+
+            $paymentEvent = PaymentEvent::create([
+                'payment_id' => $payment->id,
+                'provider_event_id' => $payload['event_id'],
+                'status' => $payload['status'],
+                'amount' => $payload['amount'],
+                'currency' => strtoupper($payload['currency']),
+                'payload' => $payload,
+            ]);
+
+            $terminalStates = ['paid', 'partially_paid'];
+            if (in_array($payment->status, $terminalStates, true)) {
+                if ($payload['status'] !== 'paid') {
+                    abort(409, 'Pembayaran yang sudah dikonfirmasi tidak dapat diturunkan statusnya.');
+                }
+
+                return response()->json(['status' => 'ok', 'idempotent' => true]);
+            }
+
+            $booking = $payment->booking()->lockForUpdate()->first();
+            if ($payload['status'] === 'paid' && $booking->status === 'expired') {
+                $payment->update([
+                    'status' => 'refunding',
+                    'provider_payload' => $payload,
+                ]);
+                Refund::create([
+                    'booking_id' => $booking->id,
+                    'payment_id' => $payment->id,
+                    'amount' => $payment->amount,
+                    'reason' => 'Pembayaran diterima setelah booking expired',
+                    'status' => 'pending',
+                ]);
+
+                return response()->json(['status' => 'ok', 'refunded' => false, 'reason' => 'booking_expired']);
+            }
+
+            $paymentStatus = $payload['status'] === 'paid'
                 ? ($payment->payment_type === 'dp' ? 'partially_paid' : 'paid')
-                : $payload['status'],
-            'provider_payload' => $payload,
-            'confirmed_at' => $payload['status'] === 'paid' ? now() : null,
-        ]);
+                : $payload['status'];
 
-        if ($payload['status'] === 'paid') {
-            $holds->confirm($payment->booking);
-            Ticket::firstOrCreate(
-                ['booking_id' => $payment->booking_id],
-                ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
-            );
-        }
+            $payment->update([
+                'status' => $paymentStatus,
+                'provider_payload' => $payload,
+                'confirmed_at' => $payload['status'] === 'paid' ? now() : null,
+            ]);
 
-        return response()->json(['status' => 'ok']);
+            if ($payload['status'] === 'paid') {
+                if ($booking->status === 'pending_payment') {
+                    $holds->confirm($booking);
+                }
+                Ticket::firstOrCreate(
+                    ['booking_id' => $payment->booking_id],
+                    ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
+                );
+            }
+
+            return response()->json([
+                'status' => 'ok',
+                'event_id' => $paymentEvent->provider_event_id,
+            ]);
+        });
+    }
+
+    /** Simulasi OTP dan gateway, tidak pernah aktif di luar local/testing. */
+    private function demoMode(): bool
+    {
+        return app()->environment('local', 'testing') && config('javatekno.demo_mode');
     }
 }

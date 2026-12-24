@@ -93,6 +93,9 @@ Booking dipisahkan dari payment, seat, ticket, dan trip:
 - Masa hold: `JAVATEKNO_SEAT_HOLD_MINUTES=60`
 - Masa OTP: `JAVATEKNO_OTP_EXPIRY_MINUTES=5`
 - Waktu operasional: `Asia/Jakarta`
+- Demo lokal (OTP tampil di layar, gateway langsung lunas): `JAVATEKNO_DEMO_MODE=true`,
+  hanya berlaku saat `APP_ENV=local` atau `testing`.
+- Webhook pembayaran wajib memakai `PAYMENT_WEBHOOK_SECRET`.
 - Seat hold berakhir paling cepat: satu jam sejak hold atau waktu keberangkatan.
 - Booking kurang dari 24 jam sebelum keberangkatan wajib dibayar penuh.
 
