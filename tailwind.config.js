@@ -12,7 +12,18 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+                sans: ['Inter', ...defaultTheme.fontFamily.sans],
+                display: ['Figtree', 'Inter', ...defaultTheme.fontFamily.sans],
+            },
+            colors: {
+                clearday: {
+                    primary: '#1257E3',
+                    surface: '#FCFCFE',
+                    tray: '#EEF2F8',
+                    ink: '#0B1220',
+                    muted: '#5A6475',
+                    tint: '#DCEBFD',
+                },
             },
         },
     },

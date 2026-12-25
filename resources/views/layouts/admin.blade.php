@@ -3,18 +3,19 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') - Javatekno Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="admin-shell">
 <div class="lg:flex lg:min-h-screen">
     <aside class="admin-sidebar fixed inset-y-0 left-0 z-40 hidden w-[248px] px-4 py-5 lg:flex lg:flex-col">
         <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 px-2">
-            <span class="grid h-10 w-10 place-items-center rounded-lg bg-[#e66a3c] text-white">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 16.5V10a8 8 0 0 1 16 0v6.5M6 19h12M7 16h10a3 3 0 0 1 3 3v1H4v-1a3 3 0 0 1 3-3Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10h8M12 6v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            </span>
+            <span class="brand-ring" aria-hidden="true"></span>
             <span>
                 <span class="block text-[15px] font-black tracking-wide">JAVATEKNO</span>
-                <span class="block text-xs text-[#aebbb6]">Control center</span>
+                <span class="block text-xs text-[#5A6475]">Control center</span>
             </span>
         </a>
 
@@ -65,16 +66,16 @@
             </a>
         </nav>
 
-        <div class="mt-auto border-t border-white/10 px-2 pt-4">
-            <p class="text-xs text-[#aebbb6]">Sesi Super Admin</p>
+        <div class="mt-auto border-t border-[#0B1220]/10 px-2 pt-4">
+            <p class="text-xs text-[#5A6475]">Sesi Super Admin</p>
             <p class="mt-1 truncate text-sm font-bold">{{ auth()->user()->name }}</p>
         </div>
     </aside>
 
-    <div class="lg:ml-[248px] lg:min-w-0 lg:flex-1">
+    <div class="lg:ml-[248px] lg:min-w-0 lg:flex-1" x-data="{ mobileNav: false }" @keydown.escape.window="mobileNav = false">
         <header class="admin-topbar sticky top-0 z-30 h-16">
             <div class="flex h-full items-center justify-between px-4 lg:px-8">
-                <button type="button" class="secondary-button lg:hidden" onclick="document.getElementById('mobile-admin-nav').classList.toggle('hidden')" aria-label="Buka navigasi">
+                <button type="button" class="secondary-button lg:hidden" @click="mobileNav = ! mobileNav" :aria-expanded="mobileNav.toString()" aria-controls="mobile-admin-nav" aria-label="Buka navigasi">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 </button>
                 <p class="hidden text-sm font-bold lg:block">{{ $adminPageLabel ?? 'Javatekno Operations' }}</p>
@@ -86,7 +87,7 @@
             </div>
         </header>
 
-        <nav id="mobile-admin-nav" class="hidden border-b border-[#dedfd7] bg-[#fcfbf7] px-4 py-3 lg:hidden" aria-label="Navigasi admin mobile">
+        <nav id="mobile-admin-nav" x-show="mobileNav" x-cloak class="border-b border-[#E7EAF0] bg-[#FCFCFE] px-4 py-3 lg:hidden" aria-label="Navigasi admin mobile">
             <div class="grid grid-cols-2 gap-2">
                 @foreach([
                     ['admin.dashboard', 'Ringkasan'],

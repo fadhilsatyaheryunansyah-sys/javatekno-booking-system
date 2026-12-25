@@ -4,29 +4,27 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'Javatekno')</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="customer-shell">
     <header class="customer-nav sticky top-0 z-40">
         <div class="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 lg:px-8">
             <a href="{{ route('search') }}" class="customer-wordmark" aria-label="Javatekno, kembali ke pencarian">
-                <span class="customer-mark">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M4 16.5V10a8 8 0 0 1 16 0v6.5M6 19h12M7 16h10a3 3 0 0 1 3 3v1H4v-1a3 3 0 0 1 3-3Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M8 10h8M12 6v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                    </svg>
-                </span>
+                <span class="brand-ring" aria-hidden="true"></span>
                 <span>
-                    <span class="block text-[15px] font-black tracking-[0.14em] text-[#173f35]">JAVATEKNO</span>
-                    <span class="block text-xs font-bold text-[#66736f]">Car &amp; Bus Booking</span>
+                    <span class="block text-[15px] font-semibold tracking-wide text-[#0B1220]">JAVATEKNO</span>
+                    <span class="block text-xs text-[#5A6475]">Car &amp; Bus Booking</span>
                 </span>
             </a>
             <nav class="hidden items-center gap-7 md:flex" aria-label="Navigasi utama">
-                <a href="{{ route('search') }}" class="text-sm font-bold text-[#173f35]">Cari perjalanan</a>
+                <a href="{{ route('search') }}" class="text-sm font-medium text-[#1257E3]">Cari perjalanan</a>
                 @auth
-                    <a href="{{ route('admin.dashboard') }}" class="text-sm font-bold text-[#66736f]">Dashboard admin</a>
+                    <a href="{{ route('admin.dashboard') }}" class="text-sm text-[#5A6475]">Dashboard admin</a>
                 @else
-                    <a href="{{ route('login') }}" class="text-sm font-bold text-[#66736f]">Akses admin</a>
+                    <a href="{{ route('login') }}" class="text-sm text-[#5A6475]">Akses admin</a>
                 @endauth
             </nav>
         </div>
