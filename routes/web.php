@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\CheckInController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\RefundController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RouteController;
@@ -23,10 +24,10 @@ Route::get('/', function () {
 
 Route::get('/search', [SearchController::class, 'index'])->name('search');
 Route::get('/booking/{schedule}/{vehicle}', [BookingController::class, 'create'])->name('booking.create');
-Route::post('/booking/{schedule}', [BookingController::class, 'store'])->name('booking.store');
+Route::post('/booking/{schedule}', [BookingController::class, 'store'])->name('booking.store')->middleware('throttle:booking');
 Route::middleware(EnsureBookingOwner::class)->group(function () {
     Route::get('/payment/{booking}', [BookingController::class, 'payment'])->name('booking.payment');
-    Route::post('/payment/{booking}/otp/request', [BookingController::class, 'requestOtp'])->name('booking.otp.request');
+    Route::post('/payment/{booking}/otp/request', [BookingController::class, 'requestOtp'])->name('booking.otp.request')->middleware('throttle:otp');
     Route::post('/payment/{booking}/otp/verify', [BookingController::class, 'verifyOtp'])->name('booking.otp.verify');
     Route::post('/payment/{booking}/pay', [BookingController::class, 'pay'])->name('booking.pay');
 });
@@ -34,7 +35,7 @@ Route::post('/booking/{booking}/cancel', [BookingController::class, 'cancel'])->
 Route::post('/payment/{booking}/confirm-cash', [BookingController::class, 'confirmCash'])
     ->middleware(['auth', 'super.admin'])
     ->name('booking.confirm-cash');
-Route::post('/webhooks/payment', [BookingController::class, 'paymentWebhook'])->name('payment.webhook');
+Route::post('/webhooks/payment', [BookingController::class, 'paymentWebhook'])->name('payment.webhook')->middleware('throttle:payment-webhook');
 
 Route::get('/dashboard', function () {
     return redirect()->route('admin.dashboard');
@@ -63,6 +64,8 @@ Route::middleware(['auth', 'super.admin'])->prefix('admin')->name('admin.')->gro
     Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
     Route::post('/backups', [BackupController::class, 'create'])->name('backups.create');
     Route::get('/trash', [TrashController::class, 'index'])->name('trash.index');
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/{notification}/retry', [NotificationController::class, 'retry'])->name('notifications.retry');
 });
 
 require __DIR__.'/auth.php';

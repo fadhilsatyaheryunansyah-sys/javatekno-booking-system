@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Process\Process;
 
 class BackupController extends Controller
 {
@@ -29,11 +30,26 @@ class BackupController extends Controller
             $host = config('database.connections.pgsql.host');
             $port = config('database.connections.pgsql.port');
             $username = config('database.connections.pgsql.username');
-            $escapedPassword = escapeshellarg((string) config('database.connections.pgsql.password'));
-            $command = 'set PGPASSWORD='.$escapedPassword.'&& pg_dump -h '.escapeshellarg($host).' -p '.escapeshellarg($port).' -U '.escapeshellarg($username).' -d '.escapeshellarg($database).' -F p';
-            exec($command.' > '.escapeshellarg($path).' 2>&1', $output, $exitCode);
+            $password = (string) config('database.connections.pgsql.password');
+            $command = [
+                'pg_dump',
+                '-h', $host,
+                '-p', (string) $port,
+                '-U', $username,
+                '-d', $database,
+                '-F', 'p',
+                '-f', $path,
+            ];
+            $environment = array_merge($_ENV, [
+                'PGPASSWORD' => $password,
+            ]);
+            $process = new Process($command, null, $environment);
+            $process->setTimeout(3600);
+            $process->run();
+            $exitCode = $process->getExitCode();
+            $output = $process->getErrorOutput();
             if ($exitCode !== 0) {
-                throw new RuntimeException('Backup database gagal: '.implode("\n", $output));
+                throw new RuntimeException('Backup database gagal: '.$output);
             }
         } else {
             $source = database_path('database.sqlite');

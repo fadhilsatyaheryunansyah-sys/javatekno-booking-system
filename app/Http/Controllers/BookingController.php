@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendWhatsAppNotification;
 use App\Models\Booking;
 use App\Models\BookingSeat;
 use App\Models\Customer;
+use App\Models\Notification;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\Refund;
@@ -13,6 +15,7 @@ use App\Models\Ticket;
 use App\Models\WhatsAppOtp;
 use App\Services\Audit\AuditService;
 use App\Services\Booking\SeatHoldService;
+use App\Services\Payment\MidtransPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -131,10 +134,6 @@ class BookingController extends Controller
         $request->validate(['whatsapp_number' => ['required', 'string']]);
         abort_unless($request->string('whatsapp_number')->toString() === $booking->customer->whatsapp_number, 422);
 
-        if (! $this->demoMode()) {
-            return back()->withErrors(['otp' => 'Pengiriman OTP WhatsApp belum dikonfigurasi.']);
-        }
-
         $code = (string) random_int(100000, 999999);
         WhatsAppOtp::where('whatsapp_number', $booking->customer->whatsapp_number)
             ->whereNull('consumed_at')
@@ -145,6 +144,23 @@ class BookingController extends Controller
             'code_hash' => Hash::make($code),
             'expires_at' => now()->addMinutes(5),
         ]);
+
+        if (! $this->demoMode()) {
+            try {
+                $notification = Notification::create([
+                    'destination' => $booking->customer->whatsapp_number,
+                    'type' => 'otp',
+                    'template' => 'otp_javatekno',
+                    'body' => 'Kode OTP Javatekno Anda: '.$code.'. Berlaku 5 menit.',
+                    'status' => 'queued',
+                ]);
+                SendWhatsAppNotification::dispatch($notification);
+
+                return back()->with('status', 'Kode OTP dikirim melalui WhatsApp.');
+            } catch (\Throwable $exception) {
+                return back()->withErrors(['otp' => 'OTP gagal dikirim. Silakan coba lagi.']);
+            }
+        }
 
         return back()->with('otp_code_demo', $code)
             ->with('status', 'Kode OTP dibuat untuk lingkungan development.');
@@ -184,7 +200,7 @@ class BookingController extends Controller
         return back()->with('status', 'Nomor WhatsApp berhasil diverifikasi.');
     }
 
-    public function pay(Request $request, Booking $booking, SeatHoldService $holds)
+    public function pay(Request $request, Booking $booking, SeatHoldService $holds, MidtransPaymentService $midtrans)
     {
         $validated = $request->validate([
             'payment_type' => ['required', 'in:full,dp,cash'],
@@ -209,11 +225,13 @@ class BookingController extends Controller
             abort(422, 'Nominal pembayaran tidak valid.');
         }
 
+        $providerReference = $validated['method'] === 'gateway'
+            ? 'JVK-PAY-'.$booking->id.'-'.Str::upper(Str::random(12))
+            : null;
+
         $payment = Payment::create([
             'booking_id' => $booking->id,
-            'provider_reference' => $validated['method'] === 'gateway'
-                ? 'DEV-'.Str::upper(Str::random(20))
-                : null,
+            'provider_reference' => $providerReference,
             'method' => $validated['method'],
             'payment_type' => $validated['payment_type'],
             'amount' => $amount,
@@ -233,7 +251,22 @@ class BookingController extends Controller
 
         // Gateway hanya boleh dikonfirmasi oleh webhook bertanda tangan.
         if (! $this->demoMode()) {
-            return back()->with('status', 'Pembayaran dibuat. Menunggu konfirmasi dari payment gateway.');
+            try {
+                $snap = $midtrans->createTransaction($booking);
+                $payment->update([
+                    'provider_payload' => $snap,
+                    'status' => 'pending',
+                ]);
+
+                return back()
+                    ->with('snap_token', $snap['token'] ?? null)
+                    ->with('snap_redirect_url', $snap['redirect_url'] ?? null)
+                    ->with('status', 'Pembayaran dibuat. Menunggu konfirmasi dari Midtrans.');
+            } catch (RuntimeException $exception) {
+                return back()->withErrors([
+                    'payment' => 'Payment gateway belum dikonfigurasi: '.$exception->getMessage(),
+                ]);
+            }
         }
 
         $paymentStatus = $validated['payment_type'] === 'dp' ? 'partially_paid' : 'paid';
@@ -243,6 +276,14 @@ class BookingController extends Controller
             ['booking_id' => $booking->id],
             ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
         );
+        $notification = Notification::create([
+            'destination' => $booking->customer->whatsapp_number,
+            'type' => 'ticket',
+            'template' => 'ticket_javatekno',
+            'body' => 'Tiket Javatekno Anda telah diterbitkan. Kode booking: '.$booking->booking_code.'.',
+            'status' => 'queued',
+        ]);
+        SendWhatsAppNotification::dispatch($notification);
 
         return redirect()->route('booking.payment', $booking->fresh())
             ->with('status', 'Pembayaran dikonfirmasi dan tiket QR diterbitkan.');
@@ -268,29 +309,66 @@ class BookingController extends Controller
             ['booking_id' => $booking->id],
             ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
         );
+        $notification = Notification::create([
+            'destination' => $booking->customer->whatsapp_number,
+            'type' => 'ticket',
+            'template' => 'ticket_javatekno',
+            'body' => 'Tiket Javatekno Anda telah diterbitkan. Kode booking: '.$booking->booking_code.'.',
+            'status' => 'queued',
+        ]);
+        SendWhatsAppNotification::dispatch($notification);
         $audit->record($request, 'confirm_cash_payment', 'booking', $booking->id, $before, $booking->fresh()->only(['status', 'total_amount']));
 
         return back()->with('status', 'Pembayaran tunai dikonfirmasi dan tiket diterbitkan.');
     }
 
-    public function paymentWebhook(Request $request, SeatHoldService $holds)
+    public function paymentWebhook(Request $request, SeatHoldService $holds, MidtransPaymentService $midtrans)
     {
-        $secret = (string) config('services.payment.webhook_secret');
-        abort_if($secret === '', 503, 'Webhook pembayaran belum dikonfigurasi.');
+        if ($request->filled('signature_key')) {
+            if (! $midtrans->verifySignature($request->all())) {
+                abort(401, 'Signature Midtrans tidak valid.');
+            }
 
-        $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $secret);
-        if (! hash_equals($expected, (string) $request->header('X-Signature'))) {
-            abort(401, 'Signature webhook tidak valid.');
+            $transactionStatus = (string) $request->input('transaction_status');
+            $fraudStatus = (string) $request->input('fraud_status');
+            $status = match ($transactionStatus) {
+                'capture' => $fraudStatus === 'challenge' ? 'pending' : 'paid',
+                'settlement' => 'paid',
+                'pending' => 'pending',
+                'deny', 'cancel', 'expire', 'failure' => 'failed',
+                default => 'pending',
+            };
+
+            $payload = [
+                'event_id' => (string) ($request->input('transaction_id') ?: $request->input('order_id')),
+                'provider_reference' => (string) $request->input('order_id'),
+                'booking_code' => null,
+                'status' => $status,
+                'amount' => (int) $request->input('gross_amount'),
+                'currency' => 'IDR',
+            ];
+        } else {
+            $secret = (string) config('services.payment.webhook_secret');
+            abort_if($secret === '', 503, 'Webhook pembayaran belum dikonfigurasi.');
+
+            $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $secret);
+            if (! hash_equals($expected, (string) $request->header('X-Signature'))) {
+                abort(401, 'Signature webhook tidak valid.');
+            }
+
+            $payload = $request->validate([
+                'event_id' => ['required', 'string', 'max:255'],
+                'provider_reference' => ['required', 'string'],
+                'booking_code' => ['nullable', 'string'],
+                'status' => ['required', 'in:paid,failed,pending'],
+                'amount' => ['required', 'integer', 'min:1'],
+                'currency' => ['required', 'string', 'size:3'],
+            ]);
         }
 
-        $payload = $request->validate([
-            'event_id' => ['required', 'string', 'max:255'],
-            'provider_reference' => ['required', 'string'],
-            'booking_code' => ['nullable', 'string'],
-            'status' => ['required', 'in:paid,failed,pending'],
-            'amount' => ['required', 'integer', 'min:1'],
-            'currency' => ['required', 'string', 'size:3'],
-        ]);
+        if (strtoupper((string) ($payload['currency'] ?? 'IDR')) !== 'IDR') {
+            abort(422, 'Mata uang pembayaran tidak didukung.');
+        }
 
         if (strtoupper($payload['currency']) !== 'IDR') {
             abort(422, 'Mata uang pembayaran tidak didukung.');
@@ -367,6 +445,14 @@ class BookingController extends Controller
                     ['booking_id' => $payment->booking_id],
                     ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
                 );
+                $notification = Notification::create([
+                    'destination' => $booking->customer->whatsapp_number,
+                    'type' => 'ticket',
+                    'template' => 'ticket_javatekno',
+                    'body' => 'Tiket Javatekno Anda telah diterbitkan. Kode booking: '.$booking->booking_code.'.',
+                    'status' => 'queued',
+                ]);
+                SendWhatsAppNotification::dispatch($notification);
             }
 
             return response()->json([

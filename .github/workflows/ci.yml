@@ -8,7 +8,21 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: javatekno_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d javatekno_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     steps:
       - uses: actions/checkout@v4
       - name: Setup PHP
@@ -26,14 +40,20 @@ jobs:
           composer install --no-interaction --prefer-dist
           npm ci
       - name: Prepare environment
+        shell: bash
         run: |
-          Copy-Item .env.example .env
+          cp .env.example .env
+          sed -i 's|APP_ENV=production|APP_ENV=testing|' .env
+          sed -i 's|APP_DEBUG=false|APP_DEBUG=true|' .env
+          sed -i 's|APP_URL=https://example.com|APP_URL=http://localhost|' .env
+          sed -i 's|DB_DATABASE=javatekno|DB_DATABASE=javatekno_test|' .env
+          sed -i 's|DB_USERNAME=postgres|DB_USERNAME=postgres|' .env
+          sed -i 's|DB_PASSWORD=|DB_PASSWORD=postgres|' .env
           php artisan key:generate
       - name: Run migrations
-        shell: pwsh
+        shell: bash
         run: |
-          $env:DB_CONNECTION="sqlite"
-          $env:DB_DATABASE="$PWD\database\database.sqlite"
+          php artisan config:clear
           php artisan migrate:fresh --seed --force
       - name: Run formatter check
         run: vendor/bin/pint --test

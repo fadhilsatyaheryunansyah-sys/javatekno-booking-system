@@ -77,6 +77,13 @@
                     </div>
                     <button type="submit" class="customer-primary mt-5 w-full md:w-auto">Proses pembayaran</button>
                 </form>
+                @if (session('snap_redirect_url'))
+                    <div class="border-t border-[#0B1220]/8 px-5 pb-5 lg:px-6">
+                        <a href="{{ session('snap_redirect_url') }}" target="_blank" rel="noopener" class="primary-button w-full md:w-auto">
+                            Buka halaman Midtrans
+                        </a>
+                    </div>
+                @endif
             </section>
         </div>
 

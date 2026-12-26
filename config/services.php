@@ -29,15 +29,21 @@ return [
     ],
 
     'payment' => [
-        'provider' => env('PAYMENT_GATEWAY', 'development'),
+        'provider' => env('PAYMENT_GATEWAY', 'midtrans'),
         'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET'),
+        'midtrans' => [
+            'server_key' => env('MIDTRANS_SERVER_KEY'),
+            'client_key' => env('MIDTRANS_CLIENT_KEY'),
+            'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
+        ],
     ],
 
     'whatsapp' => [
-        'provider' => env('WHATSAPP_PROVIDER', 'development'),
+        'provider' => env('WHATSAPP_PROVIDER', 'fonnte'),
         'api_url' => env('WHATSAPP_API_URL'),
         'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
         'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'fonnte_token' => env('FONNTE_TOKEN'),
     ],
 
     'slack' => [

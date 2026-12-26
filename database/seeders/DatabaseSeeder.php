@@ -24,6 +24,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new \RuntimeException('Data demo tidak boleh dijalankan pada environment production.');
+        }
+
         $email = env('SUPER_ADMIN_EMAIL', 'admin@javatekno.local');
         $password = env('SUPER_ADMIN_PASSWORD', 'ChangeMe-123!');
 

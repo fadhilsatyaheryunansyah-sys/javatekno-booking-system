@@ -99,6 +99,15 @@ Booking dipisahkan dari payment, seat, ticket, dan trip:
 - Seat hold berakhir paling cepat: satu jam sejak hold atau waktu keberangkatan.
 - Booking kurang dari 24 jam sebelum keberangkatan wajib dibayar penuh.
 
+## Provider production
+
+- Payment gateway: Midtrans Snap.
+- WhatsApp: Fonnte.
+- Production variables: `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`,
+  `MIDTRANS_IS_PRODUCTION`, `FONNTE_TOKEN`, `APP_URL`, `APP_KEY`,
+  PostgreSQL credentials, and Redis credentials.
+- Demo mode remains blocked outside `APP_ENV=local` and `APP_ENV=testing`.
+
 ## Quality
 
 ```powershell

@@ -10,6 +10,7 @@ use App\Models\Schedule;
 use App\Models\Ticket;
 use App\Models\Vehicle;
 use App\Models\VehicleType;
+use App\Services\Payment\MidtransPaymentService;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -164,5 +165,25 @@ class BookingSecurityTest extends TestCase
         ])
             ->assertOk()
             ->assertJson(['status' => 'ok', 'idempotent' => true]);
+    }
+
+    public function test_midtrans_signature_is_verified(): void
+    {
+        config(['services.payment.midtrans.server_key' => 'server-secret']);
+
+        $payload = [
+            'order_id' => 'JVK-PAY-1',
+            'status_code' => '200',
+            'gross_amount' => '100000',
+        ];
+        $payload['signature_key'] = hash('sha512',
+            $payload['order_id'].$payload['status_code'].($payload['gross_amount'] ?? '').'server-secret'
+        );
+
+        $service = app(MidtransPaymentService::class);
+        $this->assertTrue($service->verifySignature($payload));
+
+        $payload['gross_amount'] = '90000';
+        $this->assertFalse($service->verifySignature($payload));
     }
 }

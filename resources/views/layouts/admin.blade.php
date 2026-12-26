@@ -60,6 +60,10 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 20h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 Backup
             </a>
+            <a href="{{ route('admin.notifications.index') }}" class="admin-nav-link {{ request()->routeIs('admin.notifications.*') ? 'active' : '' }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Notifikasi
+            </a>
             <a href="{{ route('admin.trash.index') }}" class="admin-nav-link {{ request()->routeIs('admin.trash.*') ? 'active' : '' }}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 3h6l1 4H8l1-4Zm-2 4 1 14h8l1-14M10 11v6m4-6v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 Trash
@@ -96,6 +100,7 @@
                     ['admin.refunds.index', 'Refund'],
                     ['admin.reports.index', 'Laporan'],
                     ['admin.backups.index', 'Backup'],
+                    ['admin.notifications.index', 'Notifikasi'],
                 ] as [$route, $label])
                     <a href="{{ route($route) }}" class="rounded-lg border border-[#dedfd7] px-3 py-2 text-sm font-bold">{{ $label }}</a>
                 @endforeach
