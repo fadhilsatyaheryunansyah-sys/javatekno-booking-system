@@ -54,7 +54,10 @@ class BookingSecurityTest extends TestCase
 
     public function test_gateway_choice_alone_does_not_issue_ticket(): void
     {
-        config(['javatekno.demo_mode' => false]);
+        config([
+            'javatekno.demo_mode' => false,
+            'services.payment.midtrans.server_key' => '',
+        ]);
         $booking = $this->booking();
 
         $this->withSession(['owned_bookings' => [$booking->id]])

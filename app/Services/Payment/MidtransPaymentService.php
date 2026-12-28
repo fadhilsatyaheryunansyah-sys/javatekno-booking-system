@@ -20,12 +20,20 @@ class MidtransPaymentService
             ? 'https://app.midtrans.com/snap/v1/transactions'
             : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 
+        $payment = $booking->relationLoaded('payments')
+            ? $booking->getRelation('payments')->sortByDesc('created_at')->first()
+            : $booking->payments()->latest()->first();
+
+        if (! $payment) {
+            throw new RuntimeException('Payment untuk booking belum dibuat.');
+        }
+
         $response = Http::withBasicAuth($serverKey, '')
             ->acceptJson()
             ->post($endpoint, [
                 'transaction_details' => [
-                    'order_id' => $booking->payments()->latest()->value('provider_reference'),
-                    'gross_amount' => (int) $booking->payments()->latest()->value('amount'),
+                    'order_id' => (string) $payment->provider_reference,
+                    'gross_amount' => (int) $payment->amount,
                 ],
                 'customer_details' => [
                     'first_name' => $booking->customer->name,
@@ -33,7 +41,7 @@ class MidtransPaymentService
                 ],
                 'item_details' => [[
                     'id' => $booking->booking_code,
-                    'price' => (int) $booking->payments()->latest()->value('amount'),
+                    'price' => (int) $payment->amount,
                     'quantity' => 1,
                     'name' => 'Javatekno '.($booking->service_type === 'travel' ? 'Travel' : 'Bus'),
                 ]],

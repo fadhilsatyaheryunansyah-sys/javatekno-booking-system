@@ -108,6 +108,23 @@ Booking dipisahkan dari payment, seat, ticket, dan trip:
   PostgreSQL credentials, and Redis credentials.
 - Demo mode remains blocked outside `APP_ENV=local` and `APP_ENV=testing`.
 
+## Presentation commands
+
+For the local owner presentation, keep `JAVATEKNO_DEMO_MODE=true`.
+Midtrans and Fonnte adapters remain available for real integration tests.
+
+Send a real Fonnte test message:
+
+```powershell
+php artisan app:fonnte-test 628123456789
+```
+
+Run provider integration tests:
+
+```powershell
+php artisan test --testsuite=Unit
+```
+
 ## Quality
 
 ```powershell
