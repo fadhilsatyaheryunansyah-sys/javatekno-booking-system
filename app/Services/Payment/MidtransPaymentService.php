@@ -3,12 +3,13 @@
 namespace App\Services\Payment;
 
 use App\Models\Booking;
+use App\Models\Payment;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 class MidtransPaymentService
 {
-    public function createTransaction(Booking $booking): array
+    public function createTransaction(Booking $booking, ?Payment $payment = null): array
     {
         $serverKey = (string) config('services.payment.midtrans.server_key');
         if ($serverKey === '') {
@@ -20,9 +21,9 @@ class MidtransPaymentService
             ? 'https://app.midtrans.com/snap/v1/transactions'
             : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 
-        $payment = $booking->relationLoaded('payments')
-            ? $booking->getRelation('payments')->sortByDesc('created_at')->first()
-            : $booking->payments()->latest()->first();
+        $payment ??= $booking->relationLoaded('payments')
+            ? $booking->getRelation('payments')->sortByDesc('id')->first()
+            : $booking->payments()->latest('id')->first();
 
         if (! $payment) {
             throw new RuntimeException('Payment untuk booking belum dibuat.');
@@ -46,9 +47,7 @@ class MidtransPaymentService
                     'name' => 'Javatekno '.($booking->service_type === 'travel' ? 'Travel' : 'Bus'),
                 ]],
                 'callbacks' => [
-                    'finish' => config('app.url').'/search',
-                    'error' => config('app.url').'/search',
-                    'pending' => config('app.url').'/search',
+                    'finish' => url('/payment/'.$booking->id),
                 ],
             ]);
 
@@ -57,6 +56,44 @@ class MidtransPaymentService
         }
 
         return $response->json();
+    }
+
+    /** Null bila transaksi belum dipilih metode bayarnya (Midtrans menjawab 404). */
+    public function status(string $orderId): ?array
+    {
+        $base = config('services.payment.midtrans.is_production')
+            ? 'https://api.midtrans.com'
+            : 'https://api.sandbox.midtrans.com';
+
+        $data = Http::withBasicAuth((string) config('services.payment.midtrans.server_key'), '')
+            ->acceptJson()
+            ->timeout(10)
+            ->get($base.'/v2/'.rawurlencode($orderId).'/status')
+            ->json();
+
+        return isset($data['transaction_status'], $data['gross_amount']) ? $data : null;
+    }
+
+    public function toPayload(array $data): array
+    {
+        $transaction = (string) ($data['transaction_status'] ?? '');
+        $status = match ($transaction) {
+            'capture' => ($data['fraud_status'] ?? '') === 'challenge' ? 'pending' : 'paid',
+            'settlement' => 'paid',
+            'deny', 'cancel', 'expire', 'failure' => 'failed',
+            default => 'pending',
+        };
+        $orderId = (string) ($data['order_id'] ?? '');
+
+        return [
+            // Satu transaksi mengirim beberapa status, jadi status ikut dalam ID event.
+            'event_id' => ($data['transaction_id'] ?? $orderId).':'.$status,
+            'provider_reference' => $orderId,
+            'booking_code' => null,
+            'status' => $status,
+            'amount' => (int) ($data['gross_amount'] ?? 0),
+            'currency' => 'IDR',
+        ];
     }
 
     public function verifySignature(array $payload): bool

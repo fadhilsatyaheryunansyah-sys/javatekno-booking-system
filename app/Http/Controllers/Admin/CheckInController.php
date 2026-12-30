@@ -42,6 +42,10 @@ class CheckInController extends Controller
             return back()->withErrors(['qr_token' => 'Booking belum dikonfirmasi.']);
         }
 
+        if ($ticket->booking->payments->contains('payment_type', 'dp') && $ticket->booking->remainingAmount() > 0) {
+            return back()->withErrors(['qr_token' => 'Pembayaran belum lunas. Sisa Rp'.number_format($ticket->booking->remainingAmount(), 0, ',', '.').'. Minta pelunasan sebelum check-in.']);
+        }
+
         $departure = $ticket->booking->schedule->departure_at;
         if (now()->lt($departure->subMinutes(30))) {
             return back()->withErrors(['qr_token' => 'Check-in belum dibuka.']);

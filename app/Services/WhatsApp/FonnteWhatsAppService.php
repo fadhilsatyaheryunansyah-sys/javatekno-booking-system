@@ -22,7 +22,7 @@ class FonnteWhatsAppService
                 'countryCode' => '62',
             ]);
 
-        if (! $response->successful()) {
+        if (! $response->successful() || ! $response->json('status')) {
             throw new RuntimeException('Fonnte gagal mengirim pesan: '.$response->body());
         }
 

@@ -48,6 +48,10 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h5v5H4V4Zm11 0h5v5h-5V4ZM4 15h5v5H4v-5Zm11 0h5v5h-5v-5ZM12 4v16M4 12h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 Check-in
             </a>
+            <a href="{{ route('admin.cash-payments.index') }}" class="admin-nav-link {{ request()->routeIs('admin.cash-payments.*') ? 'active' : '' }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
+                Tunai
+            </a>
             <a href="{{ route('admin.refunds.index') }}" class="admin-nav-link {{ request()->routeIs('admin.refunds.*') ? 'active' : '' }}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 3v4m10-4v4M5 7l1 13h12l1-13M9 11v5m6-5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 Refund
@@ -97,6 +101,7 @@
                     ['admin.dashboard', 'Ringkasan'],
                     ['admin.trips.index', 'Perjalanan'],
                     ['admin.check-in.index', 'Check-in'],
+                    ['admin.cash-payments.index', 'Tunai'],
                     ['admin.refunds.index', 'Refund'],
                     ['admin.reports.index', 'Laporan'],
                     ['admin.backups.index', 'Backup'],

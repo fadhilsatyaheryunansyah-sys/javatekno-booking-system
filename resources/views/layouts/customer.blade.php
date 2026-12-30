@@ -21,6 +21,7 @@
             </a>
             <nav class="hidden items-center gap-7 md:flex" aria-label="Navigasi utama">
                 <a href="{{ route('search') }}" class="text-sm font-medium text-[#1257E3]">Cari perjalanan</a>
+                <a href="{{ route('booking.lookup') }}" class="text-sm text-[#5A6475]">Cek booking</a>
                 @auth
                     <a href="{{ route('admin.dashboard') }}" class="text-sm text-[#5A6475]">Dashboard admin</a>
                 @else

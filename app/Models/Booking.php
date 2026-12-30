@@ -61,6 +61,11 @@ class Booking extends Model
         return $this->belongsTo(Vehicle::class);
     }
 
+    public function pickupPoint(): BelongsTo
+    {
+        return $this->belongsTo(PickupPoint::class);
+    }
+
     public function seats(): HasMany
     {
         return $this->hasMany(BookingSeat::class);
@@ -74,6 +79,16 @@ class Booking extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function paidAmount(): int
+    {
+        return (int) $this->payments()->whereIn('status', ['paid', 'partially_paid'])->sum('amount');
+    }
+
+    public function remainingAmount(): int
+    {
+        return max(0, (int) $this->total_amount - $this->paidAmount());
     }
 
     public function ticket(): HasOne

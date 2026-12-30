@@ -117,16 +117,19 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        $schedule = Schedule::firstOrCreate(
-            [
-                'route_id' => $route->id,
-                'departure_at' => now()->startOfHour()->addHours(3),
-            ],
-            [
-                'estimated_duration_minutes' => 180,
-                'status' => 'scheduled',
-            ]
-        );
-        $schedule->vehicles()->syncWithoutDetaching([$vehicle->id]);
+        // Jadwal 14 hari ke depan agar demo tidak kehabisan jadwal.
+        for ($day = 0; $day < 14; $day++) {
+            foreach ([8, 14, 20] as $hour) {
+                $departure = now('Asia/Jakarta')->startOfDay()->addDays($day)->setTime($hour, 0)->setTimezone(config('app.timezone'));
+                if ($departure->isPast()) {
+                    continue;
+                }
+                $schedule = Schedule::firstOrCreate(
+                    ['route_id' => $route->id, 'departure_at' => $departure],
+                    ['estimated_duration_minutes' => 180, 'status' => 'scheduled']
+                );
+                $schedule->vehicles()->syncWithoutDetaching([$vehicle->id]);
+            }
+        }
     }
 }

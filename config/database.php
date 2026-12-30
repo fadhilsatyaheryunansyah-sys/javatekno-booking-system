@@ -85,6 +85,7 @@ return [
         ],
 
         'pgsql' => [
+            'timezone' => env('APP_TIMEZONE', 'Asia/Jakarta'),
             'driver' => 'pgsql',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),

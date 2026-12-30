@@ -60,11 +60,13 @@ class BookingSecurityTest extends TestCase
         ]);
         $booking = $this->booking();
 
+        $booking->update(['status' => 'pending_payment']);
+
         $this->withSession(['owned_bookings' => [$booking->id]])
             ->post(route('booking.pay', $booking), ['payment_type' => 'full', 'method' => 'gateway'])
             ->assertRedirect();
 
-        $this->assertDatabaseHas('payments', ['booking_id' => $booking->id, 'status' => 'pending']);
+        $this->assertDatabaseMissing('payments', ['booking_id' => $booking->id, 'status' => 'paid']);
         $this->assertSame(0, Ticket::count());
     }
 

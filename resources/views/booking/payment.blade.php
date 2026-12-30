@@ -16,6 +16,57 @@
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div class="space-y-5">
+            @if ($booking->status === 'confirmed')
+            <section class="surface rounded-2xl p-5 lg:p-6">
+                <h2 class="text-xl font-medium">{{ $remaining > 0 ? 'DP diterima, tiket terbit' : 'Pembayaran diterima, tiket terbit' }}</h2>
+                <p class="mt-2">Kode booking <strong class="font-mono">{{ $booking->booking_code }}</strong></p>
+                <dl class="mt-4 grid grid-cols-3 gap-3 text-sm">
+                    <div><dt class="text-[#5A6475]">Total</dt><dd class="font-semibold">Rp{{ number_format($booking->total_amount, 0, ',', '.') }}</dd></div>
+                    <div><dt class="text-[#5A6475]">Terbayar</dt><dd class="font-semibold">Rp{{ number_format($paid, 0, ',', '.') }}</dd></div>
+                    <div><dt class="text-[#5A6475]">Sisa</dt><dd class="font-semibold {{ $remaining > 0 ? 'text-[#C5221F]' : 'text-[#176B39]' }}">Rp{{ number_format($remaining, 0, ',', '.') }}</dd></div>
+                </dl>
+            </section>
+            @if ($remaining > 0)
+            <section class="surface rounded-2xl p-5 lg:p-6">
+                <h2 class="text-xl font-medium">Pelunasan</h2>
+                <p class="mt-2 text-sm text-[#5A6475]">
+                    Lunasi sisa Rp{{ number_format($remaining, 0, ',', '.') }}
+                    @if ($booking->dp_due_at) sebelum {{ $booking->dp_due_at->timezone('Asia/Jakarta')->format('d M Y · H:i') }} WIB, jika tidak booking dibatalkan otomatis dan DP dikembalikan penuh @endif.
+                    Check-in baru bisa dilakukan setelah lunas.
+                </p>
+                @if ($waiting && ! empty($waiting->provider_payload['redirect_url']))
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        <a href="{{ $waiting->provider_payload['redirect_url'] }}" target="_blank" rel="noopener" class="primary-button">Lanjutkan ke Midtrans</a>
+                        <a href="{{ route('booking.payment', $booking) }}" class="secondary-button">Periksa status pembayaran</a>
+                    </div>
+                @elseif ($cashPending)
+                    <p class="mt-4 rounded-lg border border-[#b8cbd1] bg-[#f1f7f8] px-4 py-3 text-sm">Pelunasan tunai menunggu konfirmasi Super Admin di loket.</p>
+                @else
+                    <form method="post" action="{{ route('booking.settle', $booking) }}" class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                        @csrf
+                        <select name="method" class="customer-field">
+                            <option value="gateway">Payment gateway</option>
+                            <option value="cash">Bayar tunai</option>
+                        </select>
+                        <button type="submit" class="customer-primary">Bayar sisa Rp{{ number_format($remaining, 0, ',', '.') }}</button>
+                    </form>
+                    @if (session('snap_redirect_url'))
+                        <a href="{{ session('snap_redirect_url') }}" target="_blank" rel="noopener" class="primary-button mt-3 inline-block">Buka halaman Midtrans</a>
+                    @endif
+                @endif
+            </section>
+            @endif
+            @else
+            @if ($waiting && ! empty($waiting->provider_payload['redirect_url']))
+            <section class="surface rounded-2xl p-5 lg:p-6">
+                <h2 class="text-xl font-medium">Menunggu pembayaran</h2>
+                <p class="mt-2 text-sm text-[#5A6475]">Transaksi {{ $waiting->provider_reference }} belum dibayar. Selesaikan di halaman Midtrans, lalu kembali ke sini dan periksa status.</p>
+                <div class="mt-4 flex flex-wrap gap-3">
+                    <a href="{{ $waiting->provider_payload['redirect_url'] }}" target="_blank" rel="noopener" class="primary-button">Lanjutkan ke Midtrans</a>
+                    <a href="{{ route('booking.payment', $booking) }}" class="secondary-button">Periksa status pembayaran</a>
+                </div>
+            </section>
+            @endif
             <section class="surface rounded-2xl">
                 <header class="surface-header">
                     <div>
@@ -85,6 +136,26 @@
                     </div>
                 @endif
             </section>
+            @endif
+            @if ($canCancel)
+            <section class="surface rounded-2xl p-5 lg:p-6">
+                <h2 class="text-lg font-medium">Batalkan booking</h2>
+                <p class="mt-2 text-sm text-[#5A6475]">
+                    Bisa dibatalkan sampai {{ $cancelDeadline->timezone('Asia/Jakarta')->format('d M Y · H:i') }} WIB (2 jam sebelum berangkat).
+                    @if ($quote['paid'] > 0)
+                        Sudah dibayar Rp{{ number_format($quote['paid'], 0, ',', '.') }}; potongan {{ round(config('javatekno.cancel_penalty') * 100) }}% dari total
+                        (Rp{{ number_format($quote['penalty'], 0, ',', '.') }}), refund Rp{{ number_format($quote['refund'], 0, ',', '.') }}.
+                    @else
+                        Belum ada pembayaran, tidak ada biaya pembatalan.
+                    @endif
+                </p>
+                <form method="post" action="{{ route('booking.cancel.own', $booking) }}" class="mt-4"
+                      onsubmit="return confirm('Yakin ingin membatalkan booking ini?')">
+                    @csrf
+                    <button type="submit" class="secondary-button">Batalkan booking</button>
+                </form>
+            </section>
+            @endif
         </div>
 
         <aside class="h-fit rounded-2xl border border-[#dedfd7] bg-[#fcfbf7] p-5 xl:sticky xl:top-28">
@@ -100,6 +171,9 @@
                 <p class="text-sm text-[#5A6475]">Perjalanan</p>
                 <p class="mt-1 font-semibold">{{ $booking->schedule->route->name }}</p>
                 <p class="mt-1 text-sm">{{ $booking->schedule->departure_at->timezone('Asia/Jakarta')->format('d M Y · H:i') }} WIB</p>
+                @if ($booking->pickupPoint?->latitude)
+                    <a class="mt-2 inline-block text-sm underline" target="_blank" rel="noopener" href="https://www.google.com/maps?q={{ $booking->pickupPoint->latitude }},{{ $booking->pickupPoint->longitude }}">Lihat titik jemput: {{ $booking->pickupPoint->name }}</a>
+                @endif
             </div>
             <div class="border-b border-[#e4e5dc] py-4">
                 <p class="text-sm text-[#5A6475]">Kendaraan</p>

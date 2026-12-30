@@ -15,10 +15,30 @@ class SendWhatsAppNotification implements ShouldQueue
 
     public int $backoff = 60;
 
-    public function __construct(public Notification $notification) {}
+    public function __construct(public Notification $notification)
+    {
+        // Jangan kirim sebelum transaksi database pembayaran selesai.
+        $this->afterCommit();
+    }
 
     public function handle(FonnteWhatsAppService $whatsapp): void
     {
+        if ($this->notification->type === 'otp') {
+            $stale = $this->notification->created_at->lt(now()->subMinutes(5));
+            $superseded = Notification::where('type', 'otp')
+                ->where('destination', $this->notification->destination)
+                ->where('created_at', '>', $this->notification->created_at)
+                ->exists();
+            if ($stale || $superseded) {
+                $this->notification->update([
+                    'status' => 'failed',
+                    'failure' => 'OTP dilewati: sudah kedaluwarsa atau diganti kode yang lebih baru.',
+                ]);
+
+                return;
+            }
+        }
+
         $this->notification->increment('attempt_count');
         try {
             $result = $whatsapp->send(
@@ -27,7 +47,7 @@ class SendWhatsAppNotification implements ShouldQueue
             );
             $this->notification->update([
                 'status' => 'sent',
-                'provider_message_id' => (string) ($result['id'] ?? $result['request_id'] ?? ''),
+                'provider_message_id' => (string) (implode(',', (array) ($result['id'] ?? $result['requestid'] ?? []))),
                 'failure' => null,
                 'sent_at' => now(),
             ]);

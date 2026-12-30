@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\BackupController;
+use App\Http\Controllers\Admin\CashPaymentController;
 use App\Http\Controllers\Admin\CheckInController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\NotificationController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Admin\TrashController;
 use App\Http\Controllers\Admin\TripController;
 use App\Http\Controllers\Admin\VehicleController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\BookingLookupController;
 use App\Http\Controllers\Customer\SearchController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\EnsureBookingOwner;
@@ -30,7 +32,11 @@ Route::middleware(EnsureBookingOwner::class)->group(function () {
     Route::post('/payment/{booking}/otp/request', [BookingController::class, 'requestOtp'])->name('booking.otp.request')->middleware('throttle:otp');
     Route::post('/payment/{booking}/otp/verify', [BookingController::class, 'verifyOtp'])->name('booking.otp.verify');
     Route::post('/payment/{booking}/pay', [BookingController::class, 'pay'])->name('booking.pay');
+    Route::post('/payment/{booking}/settle', [BookingController::class, 'settle'])->name('booking.settle');
+    Route::post('/payment/{booking}/cancel', [BookingController::class, 'cancel'])->name('booking.cancel.own');
 });
+Route::get('/cek-booking', [BookingLookupController::class, 'show'])->name('booking.lookup');
+Route::post('/cek-booking', [BookingLookupController::class, 'find'])->name('booking.lookup.find')->middleware('throttle:10,1');
 Route::post('/booking/{booking}/cancel', [BookingController::class, 'cancel'])->name('booking.cancel')->middleware('signed');
 Route::post('/payment/{booking}/confirm-cash', [BookingController::class, 'confirmCash'])
     ->middleware(['auth', 'super.admin'])
@@ -57,6 +63,7 @@ Route::middleware(['auth', 'super.admin'])->prefix('admin')->name('admin.')->gro
     Route::post('/trips/{schedule}', [TripController::class, 'update'])->name('trips.update');
     Route::get('/check-in', [CheckInController::class, 'index'])->name('check-in.index');
     Route::post('/check-in', [CheckInController::class, 'verify'])->name('check-in.verify');
+    Route::get('/cash-payments', [CashPaymentController::class, 'index'])->name('cash-payments.index');
     Route::get('/refunds', [RefundController::class, 'index'])->name('refunds.index');
     Route::post('/bookings/{booking}/refunds', [RefundController::class, 'store'])->name('refunds.store');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

@@ -4,8 +4,10 @@ namespace App\Console\Commands;
 
 use App\Models\Booking;
 use App\Models\BookingSeat;
+use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\SeatHold;
+use App\Models\Ticket;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -27,7 +29,9 @@ class ExpireBookings extends Command
                 ->lockForUpdate()
                 ->pluck('id');
 
+            Payment::whereIn('booking_id', $expiredBookingIds)->where('method', 'cash')->where('status', 'pending')->update(['status' => 'failed']);
             SeatHold::whereIn('booking_id', $expiredBookingIds)->delete();
+            BookingSeat::whereIn('booking_id', $expiredBookingIds)->delete();
             Booking::whereIn('id', $expiredBookingIds)->update([
                 'status' => 'expired',
                 'payment_expires_at' => now(),
@@ -37,12 +41,15 @@ class ExpireBookings extends Command
                 ->whereNotNull('dp_due_at')
                 ->where('dp_due_at', '<=', now())
                 ->whereHas('payments', fn ($query) => $query->where('payment_type', 'dp')->where('status', 'partially_paid'))
+                ->whereDoesntHave('payments', fn ($query) => $query->where('payment_type', 'settlement')->where('status', 'paid'))
                 ->lockForUpdate()
                 ->get();
 
             foreach ($overdueBookings as $booking) {
                 SeatHold::where('booking_id', $booking->id)->delete();
                 BookingSeat::where('booking_id', $booking->id)->delete();
+                Ticket::where('booking_id', $booking->id)->whereNull('checked_in_at')->update(['status' => 'cancelled']);
+                Payment::where('booking_id', $booking->id)->where('method', 'cash')->where('status', 'pending')->update(['status' => 'failed']);
 
                 $booking->update([
                     'status' => 'cancelled',
