@@ -12,22 +12,21 @@
 <body class="customer-shell">
     <header class="customer-nav sticky top-0 z-40">
         <div class="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 lg:px-8">
-            <a href="{{ route('search') }}" class="customer-wordmark" aria-label="Javatekno, kembali ke pencarian">
+            <a href="{{ route('home') }}" class="customer-wordmark" aria-label="Javatekno, ke beranda">
                 <span class="brand-ring" aria-hidden="true"></span>
                 <span>
                     <span class="block text-[15px] font-semibold tracking-wide text-[#0B1220]">JAVATEKNO</span>
                     <span class="block text-xs text-[#5A6475]">Car &amp; Bus Booking</span>
                 </span>
             </a>
-            <nav class="hidden items-center gap-7 md:flex" aria-label="Navigasi utama">
-                <a href="{{ route('search') }}" class="text-sm font-medium text-[#1257E3]">Cari perjalanan</a>
-                <a href="{{ route('booking.lookup') }}" class="text-sm text-[#5A6475]">Cek booking</a>
-                @auth
-                    <a href="{{ route('admin.dashboard') }}" class="text-sm text-[#5A6475]">Dashboard admin</a>
-                @else
-                    <a href="{{ route('login') }}" class="text-sm text-[#5A6475]">Akses admin</a>
-                @endauth
+            @php($links = ['Beranda' => route('home'), 'Armada' => route('catalog'), 'Promo' => route('promo'), 'Info' => route('info'), 'Cek booking' => route('booking.lookup'), auth()->check() ? 'Dashboard admin' : 'Akses admin' => auth()->check() ? route('admin.dashboard') : route('login')])
+            <nav class="hidden items-center gap-5 lg:flex" aria-label="Navigasi utama">
+                @foreach ($links as $label => $url)<a href="{{ $url }}" class="text-sm text-[#5A6475]">{{ $label }}</a>@endforeach
             </nav>
+            <details class="relative lg:hidden">
+                <summary class="cursor-pointer text-sm font-medium">Menu</summary>
+                <nav class="surface absolute right-0 mt-3 w-48 rounded-xl p-3">@foreach ($links as $label => $url)<a href="{{ $url }}" class="block py-2 text-sm">{{ $label }}</a>@endforeach</nav>
+            </details>
         </div>
     </header>
 

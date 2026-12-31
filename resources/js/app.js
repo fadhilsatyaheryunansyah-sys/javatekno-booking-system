@@ -22,3 +22,7 @@ document.addEventListener('submit', (event) => {
     submit.dataset.originalText ??= submit.textContent.trim();
     submit.textContent = 'Memproses...';
 });
+
+if (document.querySelector('[data-scanner]')) {
+    import('./scanner');
+}

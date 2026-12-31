@@ -58,6 +58,7 @@ class PaymentLifecycleTest extends TestCase
         $this->post(route('booking.store', $schedule), [
             'vehicle_id' => $vehicle->id,
             'customer_name' => 'Uji',
+            'id_number' => '3201010101010001',
             'whatsapp_number' => $phone,
             'seat_ids' => [$seatId],
         ])->assertRedirect();
@@ -171,7 +172,7 @@ class PaymentLifecycleTest extends TestCase
         ]);
         $this->post(route('booking.cancel.own', $booking))->assertRedirect();
 
-        $this->get(route('booking.payment', $booking))->assertNotFound();
+        $this->get(route('booking.payment', $booking))->assertOk()->assertSee('Booking dibatalkan');
 
         $this->assertSame('refunding', $payment->fresh()->status);
         $this->assertSame($booking->total_amount, Refund::where('booking_id', $booking->id)->value('amount'));

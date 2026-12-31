@@ -29,7 +29,16 @@ class ExpireBookings extends Command
                 ->lockForUpdate()
                 ->pluck('id');
 
-            Payment::whereIn('booking_id', $expiredBookingIds)->where('method', 'cash')->where('status', 'pending')->update(['status' => 'failed']);
+            foreach (Payment::whereIn('booking_id', $expiredBookingIds)->where('method', 'transfer')->where('status', 'awaiting_verification')->get() as $awaiting) {
+                Refund::create([
+                    'booking_id' => $awaiting->booking_id,
+                    'payment_id' => $awaiting->id,
+                    'amount' => $awaiting->amount,
+                    'reason' => 'Booking kedaluwarsa saat bukti transfer menunggu verifikasi: periksa mutasi rekening',
+                    'status' => 'pending',
+                ]);
+            }
+            Payment::whereIn('booking_id', $expiredBookingIds)->whereIn('method', ['cash', 'transfer'])->whereIn('status', ['pending', 'awaiting_verification', 'rejected'])->update(['status' => 'failed']);
             SeatHold::whereIn('booking_id', $expiredBookingIds)->delete();
             BookingSeat::whereIn('booking_id', $expiredBookingIds)->delete();
             Booking::whereIn('id', $expiredBookingIds)->update([
@@ -49,7 +58,7 @@ class ExpireBookings extends Command
                 SeatHold::where('booking_id', $booking->id)->delete();
                 BookingSeat::where('booking_id', $booking->id)->delete();
                 Ticket::where('booking_id', $booking->id)->whereNull('checked_in_at')->update(['status' => 'cancelled']);
-                Payment::where('booking_id', $booking->id)->where('method', 'cash')->where('status', 'pending')->update(['status' => 'failed']);
+                Payment::where('booking_id', $booking->id)->whereIn('method', ['cash', 'transfer'])->whereIn('status', ['pending', 'awaiting_verification', 'rejected'])->update(['status' => 'failed']);
 
                 $booking->update([
                     'status' => 'cancelled',

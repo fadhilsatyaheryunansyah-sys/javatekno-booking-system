@@ -118,6 +118,10 @@ class ScheduleController extends Controller
         $departure = CarbonImmutable::parse($departureAt);
         $arrival = $departure->addMinutes($duration)->addHour();
 
+        if (\App\Models\Rental::whereIn('vehicle_id', $vehicleIds)->blocking($departure, $arrival)->exists()) {
+            return true;
+        }
+
         $query = DB::table('schedule_vehicles')
             ->join('schedules', 'schedules.id', '=', 'schedule_vehicles.schedule_id')
             ->whereIn('schedule_vehicles.vehicle_id', $vehicleIds)

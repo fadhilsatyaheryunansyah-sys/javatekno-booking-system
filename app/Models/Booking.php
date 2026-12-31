@@ -34,12 +34,16 @@ class Booking extends Model
         'dp_due_at',
         'cancelled_at',
         'attendance_status',
+        'id_number',
+        'contact_email',
+        'notes',
     ];
 
     protected function casts(): array
     {
         return [
             'total_amount' => 'integer',
+            'id_number' => 'encrypted',
             'payment_expires_at' => 'immutable_datetime',
             'dp_due_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
@@ -79,6 +83,18 @@ class Booking extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function statusLabel(): string
+    {
+        return [
+            'draft' => 'Menunggu verifikasi WhatsApp',
+            'pending_payment' => 'Menunggu pembayaran',
+            'confirmed' => 'Terkonfirmasi',
+            'cancelled' => 'Dibatalkan',
+            'expired' => 'Kedaluwarsa',
+            'completed' => 'Selesai',
+        ][$this->status] ?? $this->status;
     }
 
     public function paidAmount(): int

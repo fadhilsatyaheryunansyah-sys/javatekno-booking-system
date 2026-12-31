@@ -6,6 +6,28 @@
     <span class="journey-step"><span class="journey-index">2</span>Pilih kursi</span>
     <span class="h-px w-8 bg-[rgba(11,18,32,0.16)]"></span>
     <span class="journey-step"><span class="journey-index">3</span>Pembayaran</span>
+<script>
+    (function () {
+        var filter = document.getElementById('service-filter');
+        var select = document.getElementById('route-select');
+        if (!filter || !select) return;
+        function apply() {
+            var service = filter.value;
+            Array.prototype.forEach.call(select.options, function (option) {
+                if (!option.value) return;
+                var hide = service !== '' && option.dataset.service !== service;
+                option.hidden = hide;
+                option.disabled = hide;
+            });
+            var current = select.options[select.selectedIndex];
+            if (current && current.disabled) select.value = '';
+        }
+        filter.addEventListener('change', apply);
+        var chosen = select.options[select.selectedIndex];
+        if (chosen && chosen.dataset.service) filter.value = chosen.dataset.service;
+        apply();
+    })();
+</script>
 @endsection
 @section('content')
 <section class="customer-hero px-4 pb-24 pt-14 lg:px-8 lg:pb-28 lg:pt-20">
@@ -22,15 +44,22 @@
 
 <section class="relative z-10 mx-auto -mt-16 max-w-7xl px-4 lg:-mt-20 lg:px-8">
     <form method="get" class="customer-search-panel rounded-2xl p-5 lg:p-7">
-        <div class="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)_180px] lg:items-end">
+        <div class="grid gap-4 lg:grid-cols-[220px_190px_minmax(0,1fr)_180px] lg:items-end">
             <label class="text-sm font-medium text-[#0B1220]">Tanggal berangkat
                 <input type="date" name="date" value="{{ request('date', now()->toDateString()) }}" required class="customer-field mt-2">
             </label>
+            <label class="text-sm font-medium text-[#0B1220]">Jenis layanan
+                <select id="service-filter" class="customer-field mt-2">
+                    <option value="">Semua layanan</option>
+                    <option value="travel">Travel / mobil</option>
+                    <option value="bus">Bus</option>
+                </select>
+            </label>
             <label class="text-sm font-medium text-[#0B1220]">Rute perjalanan
-                <select name="route_id" required class="customer-field mt-2">
+                <select name="route_id" id="route-select" required class="customer-field mt-2">
                     <option value="">Pilih rute</option>
                     @foreach ($routes as $route)
-                        <option value="{{ $route->id }}" @selected((string) request('route_id') === (string) $route->id)>{{ $route->name }}</option>
+                        <option value="{{ $route->id }}" data-service="{{ $route->service_type }}" @selected((string) request('route_id') === (string) $route->id)>{{ $route->name }} ({{ $route->service_type === 'bus' ? 'Bus' : 'Travel' }})</option>
                     @endforeach
                 </select>
             </label>
@@ -57,11 +86,7 @@
         @forelse ($schedules as $schedule)
             @foreach ($schedule->vehicles as $vehicle)
                 @php
-                    $tariff = $schedule->route->tariffs()
-                        ->where('vehicle_type_id', $vehicle->vehicle_type_id)
-                        ->where('valid_from', '<=', now()->toDateString())
-                        ->where(fn ($query) => $query->whereNull('valid_until')->orWhere('valid_until', '>=', now()->toDateString()))
-                        ->latest('valid_from')->first();
+                    $tariff = $pricing->tariff($schedule->route, $vehicle->vehicle_type_id);
                 @endphp
                 <article class="schedule-row surface mb-3 rounded-xl overflow-hidden">
                     <div class="px-5 py-5">
@@ -72,17 +97,27 @@
                     <div class="border-x border-[#e4e5dc] px-5 py-5">
                         <p class="text-lg font-medium">{{ $schedule->route->name }}</p>
                         <p class="mt-2 text-sm text-[#5A6475]">{{ $schedule->route->origin }} → {{ $schedule->route->destination }}</p>
-                        <p class="mt-1 text-sm font-medium text-[#1257E3]">{{ $vehicle->name }}</p>
+                        <a href="{{ route('vehicle.show', $vehicle) }}" class="mt-1 inline-block text-sm font-medium text-[#1257E3] underline-offset-2 hover:underline">{{ $vehicle->name }} · lihat detail</a>
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            @foreach ($vehicle->facilities->take(3) as $facility)
+                                <span class="rounded-full bg-[#EEF2F8] px-2 py-0.5 text-xs">{{ $facility->name }}</span>
+                            @endforeach
+                        </div>
                     </div>
                     <div class="px-5 py-5">
                         <p class="text-xs font-medium text-[#5A6475]">Kursi tersedia</p>
-                        <p class="mt-2 text-lg font-semibold">{{ $vehicle->seatLayoutTemplate?->capacity ?? $vehicle->capacity }} kursi</p>
-                        <p class="mt-1 text-xs text-[#5A6475]">{{ $vehicle->seatLayoutTemplate?->name ?? 'Layout standar' }}</p>
+                        @php($left = $seats->availableCount($schedule, $vehicle))
+                        <p class="mt-2 text-lg font-semibold {{ $left === 0 ? 'text-[#C5221F]' : '' }}">{{ $left === 0 ? 'Penuh' : $left.' kursi' }}</p>
+                        <p class="mt-1 text-xs text-[#5A6475]">dari {{ $seats->totalSeats($vehicle) }} kursi</p>
                     </div>
                     <div class="flex flex-col justify-center border-l border-[#e4e5dc] px-5 py-5">
                         <p class="text-xs font-medium text-[#5A6475]">Mulai dari</p>
                         <p class="mt-1 text-lg font-semibold text-[#1257E3]">{{ $tariff ? 'Rp'.number_format($tariff->price_per_seat, 0, ',', '.') : 'Belum tersedia' }}</p>
-                        <a href="{{ route('booking.create', [$schedule, $vehicle]) }}" class="customer-primary mt-3 w-full px-3">Pilih</a>
+                        @if ($left > 0)
+                            <a href="{{ route('booking.create', [$schedule, $vehicle]) }}" class="customer-primary mt-3 w-full px-3">Pilih</a>
+                        @else
+                            <span class="mt-3 block rounded-lg bg-[#EEF2F8] px-3 py-2.5 text-center text-sm text-[#5A6475]">Kursi penuh</span>
+                        @endif
                     </div>
                 </article>
             @endforeach

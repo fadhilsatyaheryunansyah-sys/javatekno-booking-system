@@ -15,7 +15,10 @@ use App\Models\Ticket;
 use App\Models\WhatsAppOtp;
 use App\Services\Audit\AuditService;
 use App\Services\Booking\CancellationService;
+use App\Services\Booking\PricingService;
+use App\Services\Booking\SeatAvailability;
 use App\Services\Booking\SeatHoldService;
+use App\Services\Payment\ManualPaymentService;
 use App\Services\Payment\MidtransPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,9 +62,14 @@ class BookingController extends Controller
         $schedule->load(['route.pickupPoints', 'vehicles.vehicleType', 'vehicles.seatLayoutTemplate.seats']);
         $vehicleModel = $schedule->vehicles()->with(['seatLayoutTemplate.seats'])->findOrFail($vehicle);
 
+        $vehicleModel->load(['facilities', 'vehicleType']);
+
         return view('booking.create', [
             'schedule' => $schedule,
             'vehicle' => $vehicleModel,
+            'takenSeatIds' => app(SeatAvailability::class)->takenSeatIds($schedule, $vehicleModel),
+            'bookedSeatIds' => app(SeatAvailability::class)->bookedSeatIds($schedule, $vehicleModel),
+            'pricePerSeat' => app(PricingService::class)->tariff($schedule->route, $vehicleModel->vehicle_type_id)?->price_per_seat,
         ]);
     }
 
@@ -69,11 +77,25 @@ class BookingController extends Controller
     {
         $validated = $request->validate([
             'vehicle_id' => ['required', 'integer', 'exists:vehicles,id'],
+            'website' => ['prohibited'],
+            'captcha' => [config('javatekno.captcha') ? 'required' : 'nullable', function (string $attribute, mixed $value, \Closure $fail) {
+                if (config('javatekno.captcha') && ! \App\Support\Captcha::passes($value)) {
+                    $fail('Jawaban verifikasi salah. Silakan jawab pertanyaan yang baru.');
+                }
+            }],
             'customer_name' => ['required', 'string', 'max:120'],
             'whatsapp_number' => ['required', 'string', 'max:30'],
             'pickup_point_id' => ['nullable', 'integer', 'exists:pickup_points,id'],
             'seat_ids' => ['required', 'array', 'min:1'],
             'seat_ids.*' => ['required', 'integer', 'exists:seats,id'],
+            'id_number' => ['required', 'digits:16'],
+            'contact_email' => ['nullable', 'email', 'max:150'],
+            'pickup_address' => ['nullable', 'string', 'max:255'],
+            'dropoff_address' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'id_number.digits' => 'Nomor KTP harus 16 digit angka.',
+            'contact_email.email' => 'Format email tidak valid.',
         ]);
 
         $customer = Customer::firstOrCreate(
@@ -83,6 +105,11 @@ class BookingController extends Controller
         $customer->update(['name' => $validated['customer_name']]);
 
         $vehicle = $schedule->vehicles()->findOrFail($validated['vehicle_id']);
+
+        $conflict = array_intersect(array_map('intval', $validated['seat_ids']), app(SeatAvailability::class)->takenSeatIds($schedule, $vehicle));
+        if ($conflict !== []) {
+            return back()->withInput()->withErrors(['seat_ids' => 'Kursi yang Anda pilih baru saja dipesan orang lain. Silakan pilih kursi lain.']);
+        }
         $tariff = $schedule->route->tariffs()
             ->where('vehicle_type_id', $vehicle->vehicle_type_id)
             ->where('valid_from', '<=', now()->toDateString())
@@ -99,6 +126,11 @@ class BookingController extends Controller
             'schedule_id' => $schedule->id,
             'vehicle_id' => $vehicle->id,
             'pickup_point_id' => $validated['pickup_point_id'] ?? null,
+            'pickup_address' => $validated['pickup_address'] ?? null,
+            'dropoff_address' => $validated['dropoff_address'] ?? null,
+            'id_number' => $validated['id_number'],
+            'contact_email' => $validated['contact_email'] ?? null,
+            'notes' => $validated['notes'] ?? null,
             'service_type' => $schedule->route->service_type,
             'status' => 'draft',
             'total_amount' => $tariff->price_per_seat * count($validated['seat_ids']),
@@ -125,7 +157,7 @@ class BookingController extends Controller
         }
         $booking->refresh();
 
-        abort_unless(in_array($booking->status, ['draft', 'pending_payment', 'confirmed'], true), 404);
+        abort_unless(in_array($booking->status, ['draft', 'pending_payment', 'confirmed', 'cancelled', 'expired', 'completed'], true), 404);
 
         $active = in_array($booking->status, ['pending_payment', 'confirmed'], true);
         $booking->load(['customer', 'schedule.route', 'vehicle']);
@@ -134,7 +166,10 @@ class BookingController extends Controller
         return view('booking.payment', [
             'booking' => $booking,
             'waiting' => $active ? $booking->payments()->where('method', 'gateway')->where('status', 'pending')->latest('id')->first() : null,
-            'cashPending' => $active ? $booking->payments()->where('method', 'cash')->where('status', 'pending')->latest('id')->first() : null,
+            'manualPending' => $active ? $booking->payments()->whereIn('method', ['cash', 'transfer'])->whereIn('status', ManualPaymentService::OPEN_STATUSES)->latest('id')->first() : null,
+            'payments' => $booking->payments()->latest('id')->get(),
+            'seatCodes' => $booking->seats()->with('seat')->get()->pluck('seat.seat_code')->filter()->values(),
+            'bank' => config('javatekno.bank'),
             'remaining' => $booking->status === 'confirmed' ? $booking->remainingAmount() : 0,
             'paid' => $booking->paidAmount(),
             'canCancel' => $cancellation->canCancel($booking),
@@ -225,7 +260,7 @@ class BookingController extends Controller
     {
         $validated = $request->validate([
             'payment_type' => ['required', 'in:full,dp,cash'],
-            'method' => ['required', 'in:gateway,cash'],
+            'method' => ['required', 'in:gateway,transfer,cash'],
         ]);
 
         $booking->load('customer');
@@ -249,6 +284,17 @@ class BookingController extends Controller
 
         if ($amount <= 0) {
             abort(422, 'Nominal pembayaran tidak valid.');
+        }
+
+        $existingManual = $booking->payments()->whereIn('method', ['cash', 'transfer'])->whereIn('status', ManualPaymentService::OPEN_STATUSES)->latest('id')->first();
+        if ($existingManual) {
+            if ($existingManual->status === 'awaiting_verification') {
+                return back()->withErrors(['payment' => 'Bukti transfer sedang diverifikasi admin. Metode pembayaran tidak dapat diganti.']);
+            }
+            if ($existingManual->method === $validated['method'] && $existingManual->payment_type === $validated['payment_type']) {
+                return back()->with('status', 'Pembayaran ini sudah dibuat. Lihat instruksinya di bawah.');
+            }
+            $existingManual->update(['status' => 'failed']);
         }
 
         if ($validated['method'] === 'gateway' && ! $this->demoMode()) {
@@ -287,6 +333,12 @@ class BookingController extends Controller
             return back()->with('status', 'Instruksi tunai dibuat. Menunggu konfirmasi Super Admin.');
         }
 
+        if ($validated['method'] === 'transfer') {
+            $holds->extend($booking, now()->addHours((int) config('javatekno.transfer_hold_hours', 12)));
+
+            return back()->with('status', 'Instruksi transfer dibuat. Transfer sesuai nominal, lalu unggah bukti pembayaran.');
+        }
+
         // Gateway hanya boleh dikonfirmasi oleh webhook bertanda tangan.
         if (! $this->demoMode()) {
             return $this->startGatewayTransaction($booking, $payment, $midtrans);
@@ -314,7 +366,7 @@ class BookingController extends Controller
 
     public function settle(Request $request, Booking $booking, SeatHoldService $holds, MidtransPaymentService $midtrans)
     {
-        $validated = $request->validate(['method' => ['required', 'in:gateway,cash']]);
+        $validated = $request->validate(['method' => ['required', 'in:gateway,transfer,cash']]);
         $booking->load('customer', 'schedule');
 
         if ($booking->status !== 'confirmed') {
@@ -328,19 +380,28 @@ class BookingController extends Controller
             return back()->withErrors(['settle' => 'Batas waktu pelunasan sudah lewat.']);
         }
 
-        if ($validated['method'] === 'cash') {
-            if ($booking->payments()->where('method', 'cash')->where('status', 'pending')->exists()) {
-                return back()->with('status', 'Pelunasan tunai sudah dibuat. Menunggu konfirmasi Super Admin.');
+        if (in_array($validated['method'], ['cash', 'transfer'], true)) {
+            $existing = $booking->payments()->whereIn('method', ['cash', 'transfer'])->whereIn('status', ManualPaymentService::OPEN_STATUSES)->latest('id')->first();
+            if ($existing) {
+                if ($existing->status === 'awaiting_verification') {
+                    return back()->with('status', 'Bukti transfer pelunasan sedang diverifikasi admin.');
+                }
+                if ($existing->method === $validated['method']) {
+                    return back()->with('status', 'Instruksi pelunasan sudah dibuat. Lihat petunjuknya di bawah.');
+                }
+                $existing->update(['status' => 'failed']);
             }
             Payment::create([
                 'booking_id' => $booking->id,
-                'method' => 'cash',
+                'method' => $validated['method'],
                 'payment_type' => 'settlement',
                 'amount' => $remaining,
                 'status' => 'pending',
             ]);
 
-            return back()->with('status', 'Instruksi pelunasan tunai dibuat. Menunggu konfirmasi Super Admin.');
+            return back()->with('status', $validated['method'] === 'cash'
+                ? 'Instruksi pelunasan tunai dibuat. Menunggu konfirmasi Super Admin.'
+                : 'Instruksi pelunasan transfer dibuat. Transfer sesuai nominal, lalu unggah bukti pembayaran.');
         }
 
         if (! $this->demoMode()) {
@@ -397,21 +458,12 @@ class BookingController extends Controller
         }
     }
 
-    /** Pelunasan diterima: batas DP tidak berlaku lagi dan pelanggan diberi tahu. */
     private function completeSettlement(Booking $booking, Payment $payment): void
     {
-        $booking->update(['dp_due_at' => null]);
-        $notification = Notification::create([
-            'destination' => $booking->customer->whatsapp_number,
-            'type' => 'settlement',
-            'template' => 'settlement_javatekno',
-            'body' => 'Pelunasan booking '.$booking->booking_code.' sebesar Rp'.number_format($payment->amount, 0, ',', '.').' telah diterima. Perjalanan Anda sudah lunas.',
-            'status' => 'queued',
-        ]);
-        SendWhatsAppNotification::dispatch($notification);
+        app(ManualPaymentService::class)->completeSettlement($booking, $payment);
     }
 
-    public function confirmCash(Request $request, Booking $booking, SeatHoldService $holds, AuditService $audit)
+    public function confirmCash(Request $request, Booking $booking, ManualPaymentService $manual, AuditService $audit)
     {
         $before = $booking->only(['status', 'total_amount']);
         $validated = $request->validate(['amount' => ['required', 'integer', 'min:1']]);
@@ -424,48 +476,35 @@ class BookingController extends Controller
             return back()->withErrors(['cash' => 'Nominal harus sama dengan tagihan: Rp'.number_format($payment->amount, 0, ',', '.').'.']);
         }
 
-        $settlement = $payment->payment_type === 'settlement';
         try {
-            DB::transaction(function () use ($booking, $payment, $holds, $request, $settlement) {
-                $booking->refresh();
-                $payment->update([
-                    'status' => $payment->payment_type === 'dp' ? 'partially_paid' : 'paid',
-                    'confirmed_by' => $request->user()->id,
-                    'confirmed_at' => now(),
-                ]);
-
-                if ($settlement) {
-                    if ($booking->status !== 'confirmed') {
-                        throw new RuntimeException('Booking tidak dalam status terkonfirmasi, pelunasan tidak dapat diterima.');
-                    }
-                    $this->completeSettlement($booking, $payment);
-
-                    return;
-                }
-
-                $holds->confirm($booking);
-                Ticket::firstOrCreate(
-                    ['booking_id' => $booking->id],
-                    ['qr_token' => hash('sha256', Str::uuid()->toString()), 'status' => 'issued', 'issued_at' => now()]
-                );
-                $notification = Notification::create([
-                    'destination' => $booking->customer->whatsapp_number,
-                    'type' => 'ticket',
-                    'template' => 'ticket_javatekno',
-                    'body' => 'Tiket Javatekno Anda telah diterbitkan. Kode booking: '.$booking->booking_code.'.',
-                    'status' => 'queued',
-                ]);
-                SendWhatsAppNotification::dispatch($notification);
-            });
+            $result = $manual->confirm($payment, $request->user());
         } catch (RuntimeException $exception) {
             return back()->withErrors(['cash' => $exception->getMessage()]);
         }
 
         $audit->record($request, 'confirm_cash_payment', 'booking', $booking->id, $before, $booking->fresh()->only(['status', 'total_amount']));
 
-        return back()->with('status', $settlement
+        return back()->with('status', $result === 'settlement'
             ? 'Pelunasan tunai dikonfirmasi.'
             : 'Pembayaran tunai dikonfirmasi dan tiket diterbitkan.');
+    }
+
+    public function uploadProof(Request $request, Booking $booking, Payment $payment, ManualPaymentService $manual)
+    {
+        abort_unless($payment->booking_id === $booking->id && $payment->method === 'transfer', 404);
+        if (! in_array($payment->status, ['pending', 'rejected', 'awaiting_verification'], true)
+            || ! in_array($booking->status, ['pending_payment', 'confirmed'], true)) {
+            return back()->withErrors(['proof' => 'Pembayaran ini sudah diproses atau booking tidak aktif.']);
+        }
+
+        $request->validate(
+            ['proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096']],
+            ['proof.mimes' => 'Bukti harus berupa gambar (JPG, PNG, WEBP) atau PDF.', 'proof.max' => 'Ukuran bukti maksimal 4 MB.']
+        );
+
+        $manual->storeProof($payment, $request->file('proof'));
+
+        return back()->with('status', 'Bukti pembayaran terkirim. Admin akan memverifikasi, Anda akan diberi tahu lewat WhatsApp.');
     }
 
     public function paymentWebhook(Request $request, SeatHoldService $holds, MidtransPaymentService $midtrans)

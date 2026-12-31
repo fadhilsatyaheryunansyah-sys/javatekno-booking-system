@@ -6,6 +6,7 @@ use App\Jobs\SendWhatsAppNotification;
 use App\Models\Booking;
 use App\Models\BookingSeat;
 use App\Models\Notification;
+use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\SeatHold;
 use App\Models\Ticket;
@@ -43,20 +44,34 @@ class CancellationService
     }
 
     /** @return array{paid:int,penalty:int,refund:int} */
-    public function cancel(Booking $booking): array
+    public function cancel(Booking $booking, ?string $rejection = null): array
     {
-        return DB::transaction(function () use ($booking) {
+        return DB::transaction(function () use ($booking, $rejection) {
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if (! in_array($booking->status, self::CANCELLABLE, true)) {
                 throw new RuntimeException('Booking dengan status ini tidak dapat dibatalkan.');
             }
 
             $quote = $this->quote($booking);
+            if ($rejection !== null) {
+                // Ditolak admin: uang dikembalikan penuh, tanpa potongan.
+                $quote = ['paid' => $quote['paid'], 'penalty' => 0, 'refund' => $quote['paid']];
+            }
 
             SeatHold::where('booking_id', $booking->id)->delete();
             BookingSeat::where('booking_id', $booking->id)->delete();
             Ticket::where('booking_id', $booking->id)->whereNull('checked_in_at')->update(['status' => 'cancelled']);
-            $booking->payments()->where('method', 'cash')->where('status', 'pending')->update(['status' => 'failed']);
+            // Bukti transfer yang belum diverifikasi: uang mungkin sudah masuk, catat untuk diperiksa admin.
+            foreach ($booking->payments()->where('method', 'transfer')->where('status', 'awaiting_verification')->get() as $awaiting) {
+                Refund::create([
+                    'booking_id' => $booking->id,
+                    'payment_id' => $awaiting->id,
+                    'amount' => $awaiting->amount,
+                    'reason' => 'Booking dibatalkan saat bukti transfer menunggu verifikasi: periksa mutasi rekening',
+                    'status' => 'pending',
+                ]);
+            }
+            $booking->payments()->whereIn('method', ['cash', 'transfer'])->whereIn('status', ['pending', 'awaiting_verification', 'rejected'])->update(['status' => 'failed']);
             $booking->update(['status' => 'cancelled', 'cancelled_at' => now(), 'dp_due_at' => null]);
 
             if ($quote['refund'] > 0) {
@@ -64,13 +79,13 @@ class CancellationService
                     'booking_id' => $booking->id,
                     'payment_id' => $booking->payments()->whereIn('status', ['paid', 'partially_paid'])->latest('id')->value('id'),
                     'amount' => $quote['refund'],
-                    'reason' => 'Pembatalan pelanggan: potongan '.round($this->penaltyRate() * 100).'% dari total',
+                    'reason' => $rejection !== null ? 'Ditolak admin: '.$rejection : 'Pembatalan pelanggan: potongan '.round($this->penaltyRate() * 100).'% dari total',
                     'status' => 'pending',
                 ]);
             }
 
             if ($booking->booking_code) {
-                $body = 'Booking '.$booking->booking_code.' telah dibatalkan.';
+                $body = 'Booking '.$booking->booking_code.($rejection !== null ? ' ditolak admin: '.$rejection.'.' : ' telah dibatalkan.');
                 if ($quote['refund'] > 0) {
                     $body .= ' Refund Rp'.number_format($quote['refund'], 0, ',', '.').' akan diproses.';
                 } elseif ($quote['paid'] > 0) {

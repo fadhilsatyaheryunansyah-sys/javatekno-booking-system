@@ -24,6 +24,7 @@ class IntegrationFlowTest extends TestCase
         $this->post(route('booking.store', $schedule), [
             'vehicle_id' => $vehicle->id,
             'customer_name' => 'Uji',
+            'id_number' => '3201010101010001',
             'whatsapp_number' => '081234567890',
             'seat_ids' => [$vehicle->seatLayoutTemplate->seats()->value('id')],
         ])->assertRedirect();

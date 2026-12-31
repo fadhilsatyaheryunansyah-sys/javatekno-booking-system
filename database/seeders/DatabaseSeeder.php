@@ -42,7 +42,8 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        $facility = Facility::firstOrCreate(['name' => 'AC']);
+        $facilities = collect(['AC', 'Kursi Reclining', 'USB Charger', 'Bagasi Luas', 'WiFi', 'Audio & TV', 'Toilet'])
+            ->mapWithKeys(fn ($name) => [$name => Facility::firstOrCreate(['name' => $name])]);
         $layout = SeatLayoutTemplate::firstOrCreate(
             ['name' => 'Travel 12 Kursi'],
             [
@@ -80,10 +81,10 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Javatekno Travel 01',
                 'capacity' => 12,
                 'status' => 'available',
-                'description' => 'Unit demo untuk pengujian aplikasi',
+                'description' => 'Travel Executive 12 kursi dengan kursi reclining, bagasi luas, dan pengisi daya USB. Cocok untuk perjalanan keluarga maupun dinas.',
             ]
         );
-        $vehicle->facilities()->syncWithoutDetaching([$facility->id]);
+        $vehicle->facilities()->syncWithoutDetaching($facilities->only(['AC', 'Kursi Reclining', 'USB Charger', 'Bagasi Luas'])->pluck('id')->all());
 
         $route = Route::firstOrCreate(
             ['origin' => 'Bandung', 'destination' => 'Jakarta', 'service_type' => 'travel'],
@@ -130,6 +131,54 @@ class DatabaseSeeder extends Seeder
                 );
                 $schedule->vehicles()->syncWithoutDetaching([$vehicle->id]);
             }
+        }
+
+        // Layanan bus agar katalog menampilkan mobil dan bus.
+        $busLayout = SeatLayoutTemplate::firstOrCreate(
+            ['name' => 'Bus 20 Kursi'],
+            ['capacity' => 20, 'layout_definition' => ['columns' => 4, 'rows' => 5]]
+        );
+        for ($index = 1; $index <= 20; $index++) {
+            Seat::firstOrCreate(
+                ['seat_layout_template_id' => $busLayout->id, 'seat_code' => 'B'.$index],
+                ['row' => (int) ceil($index / 4), 'column' => (($index - 1) % 4) + 1, 'position' => 'regular', 'active' => true]
+            );
+        }
+        $busType = VehicleType::firstOrCreate(
+            ['name' => 'Bus Pariwisata'],
+            ['description' => 'Bus pariwisata nyaman untuk jarak jauh', 'service_type' => 'bus', 'active' => true]
+        );
+        $bus = Vehicle::updateOrCreate(
+            ['registration_number' => 'D 7007 JV'],
+            [
+                'vehicle_type_id' => $busType->id,
+                'seat_layout_template_id' => $busLayout->id,
+                'name' => 'Javatekno Bus Pariwisata 01',
+                'capacity' => 20,
+                'status' => 'available',
+                'description' => 'Bus pariwisata 20 kursi dengan AC, WiFi, toilet, dan audio video untuk perjalanan jarak jauh.',
+            ]
+        );
+        $bus->facilities()->syncWithoutDetaching($facilities->only(['AC', 'Kursi Reclining', 'USB Charger', 'Bagasi Luas', 'WiFi', 'Audio & TV', 'Toilet'])->pluck('id')->all());
+
+        $busRoute = Route::firstOrCreate(
+            ['origin' => 'Bandung', 'destination' => 'Yogyakarta', 'service_type' => 'bus'],
+            ['name' => 'Bandung - Yogyakarta', 'estimated_duration_minutes' => 480, 'distance_km' => 430, 'active' => true]
+        );
+        Tariff::updateOrCreate(
+            ['route_id' => $busRoute->id, 'vehicle_type_id' => $busType->id, 'valid_from' => now()->subDay()->toDateString()],
+            ['price_per_seat' => 180000, 'valid_until' => null]
+        );
+        for ($day = 0; $day < 14; $day++) {
+            $departure = now('Asia/Jakarta')->startOfDay()->addDays($day)->setTime(19, 0)->setTimezone(config('app.timezone'));
+            if ($departure->isPast()) {
+                continue;
+            }
+            $schedule = Schedule::firstOrCreate(
+                ['route_id' => $busRoute->id, 'departure_at' => $departure],
+                ['estimated_duration_minutes' => 480, 'status' => 'scheduled']
+            );
+            $schedule->vehicles()->syncWithoutDetaching([$bus->id]);
         }
     }
 }

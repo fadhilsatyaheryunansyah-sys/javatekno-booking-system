@@ -20,7 +20,18 @@ class Vehicle extends Model
         'capacity',
         'status',
         'description',
+        'photo_path',
     ];
+
+    public function photoUrl(): ?string
+    {
+        return $this->photo_path ? route('media', ['path' => $this->photo_path]) : null;
+    }
+
+    public function images(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(VehicleImage::class)->orderBy('sort_order')->orderBy('id');
+    }
 
     public function vehicleType(): BelongsTo
     {

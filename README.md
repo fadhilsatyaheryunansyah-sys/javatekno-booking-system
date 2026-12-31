@@ -135,3 +135,9 @@ npm run build
 
 Pengujian wajib mencakup tarif, DP, expiry, seat hold, concurrency, webhook
 duplikat, otorisasi, check-in, dan pemulihan backup.
+
+## Tools AI yang digunakan
+
+- ChatGTP (OpenAI): Menyusun fondasi alur kerja website dan desain awal
+- Copilot (Github): Membuat kerangka awal website
+- Claude (Anthropic): analisis dan perbaikan bug, penambahan fitur, penulisan test, dan panduan pemasangan.

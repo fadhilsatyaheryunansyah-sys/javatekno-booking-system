@@ -19,7 +19,7 @@
             </span>
         </a>
 
-        <nav class="mt-8 space-y-1" aria-label="Navigasi admin">
+        <nav class="mt-8 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1" aria-label="Navigasi admin">
             <a href="{{ route('admin.dashboard') }}" class="admin-nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.8"/></svg>
                 Ringkasan
@@ -46,11 +46,15 @@
             </a>
             <a href="{{ route('admin.check-in.index') }}" class="admin-nav-link {{ request()->routeIs('admin.check-in.*') ? 'active' : '' }}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h5v5H4V4Zm11 0h5v5h-5V4ZM4 15h5v5H4v-5Zm11 0h5v5h-5v-5ZM12 4v16M4 12h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                Check-in
+                Validasi Tiket
             </a>
             <a href="{{ route('admin.cash-payments.index') }}" class="admin-nav-link {{ request()->routeIs('admin.cash-payments.*') ? 'active' : '' }}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
-                Tunai
+                Tunai &amp; transfer
+            </a>
+            <a href="{{ route('admin.bookings.index') }}" class="admin-nav-link {{ request()->routeIs('admin.bookings.*') ? 'active' : '' }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                Pemesanan
             </a>
             <a href="{{ route('admin.refunds.index') }}" class="admin-nav-link {{ request()->routeIs('admin.refunds.*') ? 'active' : '' }}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 3v4m10-4v4M5 7l1 13h12l1-13M9 11v5m6-5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -100,8 +104,9 @@
                 @foreach([
                     ['admin.dashboard', 'Ringkasan'],
                     ['admin.trips.index', 'Perjalanan'],
-                    ['admin.check-in.index', 'Check-in'],
-                    ['admin.cash-payments.index', 'Tunai'],
+                    ['admin.check-in.index', 'Validasi Tiket'],
+                    ['admin.bookings.index', 'Pemesanan'],
+                    ['admin.cash-payments.index', 'Tunai & transfer'],
                     ['admin.refunds.index', 'Refund'],
                     ['admin.reports.index', 'Laporan'],
                     ['admin.backups.index', 'Backup'],

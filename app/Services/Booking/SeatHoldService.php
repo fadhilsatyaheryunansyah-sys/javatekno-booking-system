@@ -99,6 +99,27 @@ class SeatHoldService
         });
     }
 
+    /** Perpanjang masa tahan kursi (tidak pernah memperpendek, dan tidak melewati jam berangkat). */
+    public function extend(Booking $booking, \Carbon\CarbonInterface $until): void
+    {
+        DB::transaction(function () use ($booking, $until) {
+            $departure = CarbonImmutable::instance($booking->schedule->departure_at);
+            $until = CarbonImmutable::instance($until);
+            if ($until->gt($departure)) {
+                $until = $departure;
+            }
+            if ($until->lte(now())) {
+                return;
+            }
+
+            SeatHold::where('booking_id', $booking->id)->where('expires_at', '<', $until)->update(['expires_at' => $until]);
+            BookingSeat::where('booking_id', $booking->id)->where('status', 'held')->where('expires_at', '<', $until)->update(['expires_at' => $until]);
+            if ($booking->status === 'pending_payment' && $booking->payment_expires_at?->lt($until)) {
+                $booking->update(['payment_expires_at' => $until]);
+            }
+        });
+    }
+
     public function confirm(Booking $booking): void
     {
         DB::transaction(function () use ($booking) {

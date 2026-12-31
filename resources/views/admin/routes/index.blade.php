@@ -1,6 +1,7 @@
 @extends('layouts.admin')
 @section('title', 'Rute')
 @section('content')
+<a href="{{ route('admin.pickups.index') }}" class="secondary-button mb-4 inline-flex">Kelola titik jemput</a>
 <div class="mb-7 flex items-end justify-between gap-4"><div><p class="text-sm font-bold text-[#66736f]">Jaringan layanan</p><h1 class="page-heading mt-2">Rute</h1></div><a href="{{ route('admin.routes.create') }}" class="primary-button">Tambah rute</a></div>
 <div class="surface overflow-hidden rounded-xl">
 @foreach ($routes as $route)

@@ -56,3 +56,15 @@ Tanpa internet: set JAVATEKNO_DEMO_MODE=true (OTP tampil di layar, pembayaran di
   dibatalkan, WhatsApp terkirim, refund tercatat di menu Refund.
 - **Cek booking** (`/cek-booking`): kode booking + nomor WhatsApp untuk membuka kembali booking
   (pelunasan/pembatalan di hari lain).
+
+## Sesuai juknis: katalog, form, tiket, transfer manual
+Setelah menimpa file: `php artisan migrate`, lalu `php artisan db:seed` (menambah fasilitas dan 1 bus demo).
+PERHATIAN: `db:seed` mengatur ulang email/password super admin dari `.env`
+(SUPER_ADMIN_EMAIL / SUPER_ADMIN_PASSWORD) - isi dulu sebelum menjalankannya.
+Foto kendaraan tidak butuh `storage:link`. Aset CSS sudah dibangun ulang (public/build).
+- `/armada` : daftar layanan (travel dan bus) + filter; `/armada/{id}` : detail, foto, fasilitas, harga, jadwal.
+- Form pemesan: nama, KTP (16 digit, terenkripsi), WhatsApp, email opsional, alamat jemput/tujuan, catatan.
+- Kursi terisi ditandai abu-abu dan tidak bisa dipilih; hasil pencarian menampilkan sisa kursi.
+- Halaman status: tahapan, riwayat pembayaran, tiket digital berkode QR, invoice (cetak/simpan PDF).
+- Transfer manual: rekening diatur di `.env` (JAVATEKNO_BANK_*); pelanggan unggah bukti; admin memverifikasi
+  atau menolak (dengan alasan) di menu "Tunai & transfer". Data penumpang di menu "Pemesanan".
