@@ -28,6 +28,12 @@ class Rental extends Model
         ];
     }
 
+    /** Sewa yang sudah dibayar dan tidak ditolak atau dibatalkan. */
+    public function scopeRevenue(Builder $query): Builder
+    {
+        return $query->whereNotNull('paid_at')->whereNotIn('status', ['rejected', 'cancelled']);
+    }
+
     public function vehicle()
     {
         return $this->belongsTo(Vehicle::class)->withTrashed();

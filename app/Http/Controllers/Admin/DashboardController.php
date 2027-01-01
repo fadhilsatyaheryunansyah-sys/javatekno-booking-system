@@ -21,7 +21,10 @@ class DashboardController extends Controller
             'cancelledBookings' => Booking::where('status', 'cancelled')->count(),
             'departureCount' => Schedule::whereIn('status', ['scheduled', 'boarding', 'departed'])->count(),
             'vehicleCount' => Vehicle::count(),
-            'paymentTotal' => Payment::where('status', 'paid')->sum('amount'),
+            'paymentTotal' => Payment::where('status', 'paid')->sum('amount') + \App\Models\Rental::revenue()->sum('total'),
+            'rentalCount' => \App\Models\Rental::count(),
+            'rentalActive' => \App\Models\Rental::whereIn('status', ['confirmed', 'ongoing'])->count(),
+            'rentalRevenue' => \App\Models\Rental::revenue()->sum('total'),
             'failedNotifications' => Notification::where('status', 'failed')->count(),
             'auditLogs' => AuditLog::latest()->limit(10)->get(),
         ]);

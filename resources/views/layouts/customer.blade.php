@@ -19,7 +19,7 @@
                     <span class="block text-xs text-[#5A6475]">Car &amp; Bus Booking</span>
                 </span>
             </a>
-            @php($links = ['Beranda' => route('home'), 'Armada' => route('catalog'), 'Promo' => route('promo'), 'Info' => route('info'), 'Cek booking' => route('booking.lookup'), auth()->check() ? 'Dashboard admin' : 'Akses admin' => auth()->check() ? route('admin.dashboard') : route('login')])
+            @php($links = ['Beranda' => route('home'), 'Armada' => route('catalog'), 'Promo' => route('promo'), 'Info' => route('info'), 'Cek booking' => route('booking.lookup')])
             <nav class="hidden items-center gap-5 lg:flex" aria-label="Navigasi utama">
                 @foreach ($links as $label => $url)<a href="{{ $url }}" class="text-sm text-[#5A6475]">{{ $label }}</a>@endforeach
             </nav>

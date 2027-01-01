@@ -23,7 +23,7 @@ class ReportController extends Controller
     public function export(Request $request): StreamedResponse
     {
         $validated = $request->validate([
-            'type' => ['required', 'in:booking,payment,departure,refund'],
+            'type' => ['required', 'in:booking,payment,departure,refund,rental'],
             'from' => ['required', 'date'],
             'to' => ['required', 'date', 'after_or_equal:from'],
         ]);
@@ -34,6 +34,12 @@ class ReportController extends Controller
                 ->get()->map(fn (Booking $b) => [
                     $b->booking_code, $b->service_type, $b->created_at->format('Y-m-d H:i'), $b->customer->name,
                     $b->schedule->route->name, $b->status, $b->total_amount,
+                ]),
+            'rental' => \App\Models\Rental::with('vehicle')
+                ->whereBetween('created_at', [$validated['from'].' 00:00:00', $validated['to'].' 23:59:59'])
+                ->get()->map(fn ($r) => [
+                    $r->code, $r->created_at->format('Y-m-d H:i'), $r->name, $r->vehicle->name, $r->days, $r->status, $r->total,
+                    $r->paid_at?->format('Y-m-d H:i'),
                 ]),
             'payment' => Payment::with('booking')
                 ->whereBetween('created_at', [$validated['from'].' 00:00:00', $validated['to'].' 23:59:59'])
@@ -58,6 +64,7 @@ class ReportController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $headers = match ($validated['type']) {
             'booking' => ['Kode Booking', 'Layanan', 'Waktu', 'Pelanggan', 'Rute', 'Status', 'Total'],
+            'rental' => ['Kode Sewa', 'Waktu', 'Penyewa', 'Mobil', 'Hari', 'Status', 'Total', 'Dibayar'],
             'payment' => ['Kode Booking', 'Nominal', 'Metode', 'Status', 'Waktu Konfirmasi'],
             'departure' => ['Rute', 'Kendaraan', 'Keberangkatan', 'Status', 'Keberangkatan Aktual'],
             'refund' => ['Kode Booking', 'Nominal', 'Alasan', 'Status', 'Diproses', 'Kegagalan'],

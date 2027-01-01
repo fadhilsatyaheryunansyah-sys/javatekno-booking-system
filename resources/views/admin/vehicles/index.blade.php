@@ -2,7 +2,6 @@
 @section('title', 'Kendaraan')
 @section('content')
 <a href="{{ route('admin.seat-layouts.index') }}" class="secondary-button mb-4 inline-flex">Kelola denah kursi</a>
-<a href="{{ route('admin.posts.index') }}" class="secondary-button mb-4 inline-flex">Promo &amp; artikel</a>
 <div class="mb-7 flex items-end justify-between gap-4">
     <div><p class="text-sm font-bold text-[#66736f]">Data armada</p><h1 class="page-heading mt-2">Kendaraan</h1></div>
     <a href="{{ route('admin.vehicles.create') }}" class="primary-button">Tambah kendaraan</a>

@@ -40,7 +40,13 @@ class RentalTest extends TestCase
         $this->post("/admin/rentals/{$rental->id}/start")->assertSessionHasNoErrors();
         $this->assertSame('ongoing', $rental->fresh()->status);
         $this->get('/admin/rentals')->assertOk()->assertSee($rental->code);
+        $this->get('/admin/customers')->assertOk()->assertSee('Budi')->assertSee('Rp1.000.000');
+        $this->get('/admin')->assertOk()->assertSee('pendapatan Rp1.000.000')->assertSee('Data Pelanggan');
+        $today = now()->toDateString();
+        $this->get("/admin/reports/export?type=rental&from=$today&to=$today")->assertOk();
         $this->flushSession();
+        auth()->logout();
+        $this->get('/')->assertDontSee('Akses admin');
         $this->get("/rental/pesanan/{$rental->id}")->assertForbidden();
     }
 }

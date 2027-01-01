@@ -56,6 +56,9 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 Pemesanan
             </a>
+            @foreach (['rentals.index' => 'Rental Mobil', 'customers.index' => 'Data Pelanggan', 'posts.index' => 'Promo & Artikel', 'templates.index' => 'Template WhatsApp', 'pickups.index' => 'Titik Jemput'] as $target => $label)
+                <a href="{{ route('admin.'.$target) }}" class="admin-nav-link {{ request()->routeIs('admin.'.\Illuminate\Support\Str::before($target, '.').'.*') ? 'active' : '' }}"><span aria-hidden="true" style="width:18px;text-align:center">•</span>{{ $label }}</a>
+            @endforeach
             <a href="{{ route('admin.refunds.index') }}" class="admin-nav-link {{ request()->routeIs('admin.refunds.*') ? 'active' : '' }}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 3v4m10-4v4M5 7l1 13h12l1-13M9 11v5m6-5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 Refund
@@ -115,7 +118,10 @@
                     <a href="{{ route($route) }}" class="rounded-lg border border-[#dedfd7] px-3 py-2 text-sm font-bold">{{ $label }}</a>
                 @endforeach
             </div>
-        </nav>
+        @foreach (['rentals.index' => 'Rental Mobil', 'customers.index' => 'Data Pelanggan', 'posts.index' => 'Promo & Artikel', 'templates.index' => 'Template WhatsApp', 'pickups.index' => 'Titik Jemput'] as $target => $label)
+                <a href="{{ route('admin.'.$target) }}" class="admin-nav-link {{ request()->routeIs('admin.'.\Illuminate\Support\Str::before($target, '.').'.*') ? 'active' : '' }}">{{ $label }}</a>
+            @endforeach
+            </nav>
 
         <main class="mx-auto max-w-[1180px] px-4 py-7 lg:px-8 lg:py-8">
             @if (session('status'))

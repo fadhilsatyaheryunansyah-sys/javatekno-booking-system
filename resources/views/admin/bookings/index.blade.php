@@ -1,9 +1,6 @@
 @extends('layouts.admin')
 @section('title', 'Pemesanan')
 @section('content')
-<a href="{{ route('admin.rentals.index') }}" class="primary-button mb-4 inline-flex">Rental mobil</a>
-<a href="{{ route('admin.customers.index') }}" class="secondary-button mb-4 inline-flex">Data pelanggan</a>
-<a href="{{ route('admin.templates.index') }}" class="secondary-button mb-4 inline-flex">Template WhatsApp</a>
 <div class="mb-7">
     <p class="text-sm font-bold text-[#66736f]">Data pemesanan pelanggan</p>
     <h1 class="page-heading mt-2">Pemesanan</h1>

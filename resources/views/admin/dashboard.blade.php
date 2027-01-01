@@ -84,4 +84,8 @@
         </div>
     </aside>
 </div>
+<a href="{{ route('admin.rentals.index') }}" class="surface mt-5 flex flex-wrap justify-between gap-4 rounded-xl p-5">
+    <span class="font-bold">Rental mobil</span>
+    <span>{{ $rentalCount }} pesanan · {{ $rentalActive }} aktif · pendapatan Rp{{ number_format($rentalRevenue, 0, ',', '.') }}</span>
+</a>
 @endsection

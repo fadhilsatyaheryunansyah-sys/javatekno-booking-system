@@ -5,25 +5,46 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\MessageTemplate;
 use App\Models\PickupPoint;
+use App\Models\Rental;
 use App\Models\Route as TravelRoute;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 class DataController extends Controller
 {
-    /** Pelanggan digabung per nomor WhatsApp. */
+    /** Pelanggan travel, bus, dan rental digabung per nomor WhatsApp. */
     public function customers(Request $request)
     {
-        $like = '%'.mb_strtolower(trim((string) $request->query('q'))).'%';
-        $customers = DB::table('customers')
-            ->join('bookings', 'bookings.customer_id', '=', 'customers.id')
+        $q = mb_strtolower(trim((string) $request->query('q')));
+        $normal = fn (string $number) => preg_replace('/^0/', '62', preg_replace('/\D/', '', $number));
+
+        $bookings = DB::table('customers')->join('bookings', 'bookings.customer_id', '=', 'customers.id')
             ->whereNotNull('bookings.booking_code')
-            ->where(fn ($q) => $q->whereRaw('lower(customers.name) like ?', [$like])->orWhere('customers.whatsapp_number', 'like', $like))
-            ->groupBy('customers.whatsapp_number')
-            ->selectRaw("customers.whatsapp_number, max(customers.name) as name, count(*) as bookings, sum(case when bookings.status = 'confirmed' then bookings.total_amount else 0 end) as total, max(bookings.created_at) as last_at")
-            ->orderByDesc('last_at')
-            ->paginate(20)
-            ->withQueryString();
+            ->select('customers.name', 'customers.whatsapp_number', 'bookings.status', 'bookings.total_amount as total', 'bookings.created_at')
+            ->get()->map(fn ($row) => (array) $row + ['paid' => $row->status === 'confirmed']);
+        $rentals = Rental::get()->map(fn (Rental $r) => [
+            'name' => $r->name, 'whatsapp_number' => $r->whatsapp_number, 'total' => $r->total,
+            'created_at' => $r->created_at->toDateTimeString(),
+            'paid' => $r->paid_at !== null && ! in_array($r->status, ['rejected', 'cancelled'], true),
+        ]);
+
+        $all = collect($bookings->all())->concat($rentals->all())
+            ->groupBy(fn (array $row) => $normal($row['whatsapp_number']))
+            ->map(function ($rows, $number) {
+                $latest = $rows->sortByDesc('created_at')->first();
+
+                return (object) [
+                    'whatsapp_number' => (string) $number, 'name' => $latest['name'], 'bookings' => $rows->count(),
+                    'total' => $rows->where('paid', true)->sum('total'), 'last_at' => $latest['created_at'],
+                ];
+            })
+            ->filter(fn ($c) => $q === '' || str_contains(mb_strtolower($c->name), $q) || str_contains($c->whatsapp_number, $normal($q) ?: $q))
+            ->sortByDesc('last_at')->values();
+
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $customers = new LengthAwarePaginator($all->forPage($page, 20)->values(), $all->count(), 20, $page,
+            ['path' => $request->url(), 'query' => $request->query()]);
 
         return view('admin.customers', ['customers' => $customers, 'q' => $request->query('q')]);
     }
